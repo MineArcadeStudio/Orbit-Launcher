@@ -754,7 +754,7 @@ pub(crate) async fn install_cf_pack(
         .await
     }
     .await;
-    let mut projects = new_dir.keep_if_ok(installed)?;
+    let cfpack::CfInstall { records: mut projects, skipped } = new_dir.keep_if_ok(installed)?;
 
     // cfpack::install ends with a placeholder pack record; replace it with the
     // API-backed one when we know the pack's real ids, so update checks work.
@@ -780,6 +780,8 @@ pub(crate) async fn install_cf_pack(
         store.instances.push(instance.clone());
         store.persist(&state.paths, &instance.id)?;
     }
+    // Only on the copy the dialog gets back: it names the mods that were left out.
+    instance.skipped_files = skipped;
     Ok(instance)
 }
 

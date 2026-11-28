@@ -17,7 +17,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use super::download::{download_many, DownloadSpec, Progress, ProgressSink};
+use super::download::{download_each, DownloadSpec, Progress, ProgressSink};
 use super::instance::{content_dir, InstalledProject, LoaderKind};
 use super::modpack::ModpackPreview;
 use super::path_security::{
@@ -194,11 +194,22 @@ pub fn extract_overrides(pack: &Path, game_dir: &Path, overrides_dir: &str) -> R
     Ok(())
 }
 
+/// What installing a CurseForge pack did.
+pub struct CfInstall {
+    /// One tracking record per installed mod, plus a record for the pack itself.
+    pub records: Vec<InstalledProject>,
+    /// The pack's mods that couldn't be installed and were left out, one line
+    /// each for the player (name and CurseForge page).
+    pub skipped: Vec<String>,
+}
+
 /// Install a CurseForge pack into an existing (already created) instance game
 /// directory: resolve every manifest entry through the API, download the mods,
 /// then apply the overrides folder.
 ///
-/// Returns one tracking record per mod, plus a record for the pack itself.
+/// A mod that can't be installed (CurseForge doesn't return it, its author
+/// disabled third-party downloads, or its download fails) is left out and
+/// listed in [`CfInstall::skipped`], so the rest of the pack still installs.
 pub async fn install(
     http: &reqwest::Client,
     manifest: &CfManifest,
@@ -206,7 +217,7 @@ pub async fn install(
     game_dir: &Path,
     concurrency: usize,
     sink: ProgressSink,
-) -> Result<Vec<InstalledProject>> {
+) -> Result<CfInstall> {
     let client = CurseForgeClient::new(http.clone());
 
     // ---- resolve every manifest file id -----------------------------------
@@ -268,13 +279,16 @@ pub async fn install(
         }
     }
 
-    // ---- refuse to install an incomplete pack -----------------------------
+    // ---- leave out what can't be downloaded --------------------------------
     // Files CurseForge didn't return, or returned without a usable download
-    // (authors can disable third-party downloads), would otherwise vanish
-    // from the instance without a word.
-    let missing = missing_files(&manifest.files, &versions);
-    if !missing.is_empty() {
-        return Err(LauncherError::msg(missing_message(&missing)));
+    // (authors can disable third-party downloads), are skipped and named so the
+    // player knows what's missing; the rest of the pack still installs.
+    let mut skipped: Vec<String> = missing_files(&manifest.files, &versions)
+        .iter()
+        .map(skipped_line)
+        .collect();
+    for line in &skipped {
+        log::warn!("Skipping CurseForge pack file that can't be downloaded: {line}");
     }
 
     // ---- download the mods ------------------------------------------------
@@ -286,8 +300,8 @@ pub async fn install(
             continue;
         };
         if file.url.is_empty() || !is_safe_filename(&file.filename) {
-            // Only optional files get here; required ones failed above.
-            log::warn!("Skipping optional CurseForge file {:?}", file.filename);
+            // Required files that get here are already in `skipped`.
+            log::warn!("Skipping CurseForge file {:?}", file.filename);
             continue;
         }
         let project = projects.get(&version.project_id);
@@ -331,7 +345,32 @@ pub async fn install(
     }
 
     if !specs.is_empty() {
-        download_many(http.clone(), specs, concurrency, "modpack", sink.clone()).await?;
+        let attempted = specs.len();
+        let (_, failed) = download_each(http.clone(), specs, concurrency, "modpack", sink.clone()).await;
+        // Nothing arrived: the connection is gone, not a few mods.
+        if failed.len() == attempted {
+            if let Some((_, error)) = failed.into_iter().next() {
+                return Err(error);
+            }
+        } else {
+            for (dest, error) in failed {
+                let name = dest
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                log::warn!("Skipping CurseForge pack file {name}: {error}");
+                // A failed download leaves no file; don't track it as installed.
+                if let Some(at) = records.iter().position(|r| r.files.first() == Some(&name)) {
+                    let record = records.remove(at);
+                    let page = curseforge::modrinth_id_to_cf(&record.project_id)
+                        .map(|id| format!(": https://www.curseforge.com/projects/{id}"))
+                        .unwrap_or_default();
+                    skipped.push(format!("{} ({name}){page}", record.title));
+                } else {
+                    skipped.push(name);
+                }
+            }
+        }
     }
 
     // ---- extract overrides ------------------------------------------------
@@ -356,7 +395,7 @@ pub async fn install(
         installed_at: Some(chrono::Utc::now().to_rfc3339()),
     });
 
-    Ok(records)
+    Ok(CfInstall { records, skipped })
 }
 
 /// A required manifest entry that can't be downloaded.
@@ -391,21 +430,13 @@ fn missing_files(manifest_files: &[CfManifestFile], versions: &[Version]) -> Vec
         .collect()
 }
 
-fn missing_message(missing: &[MissingFile]) -> String {
-    let mut message = format!(
-        "{} file{} in this pack can't be downloaded from CurseForge (the author may have \
-         disabled third-party downloads, or the file was removed):",
-        missing.len(),
-        if missing.len() == 1 { "" } else { "s" }
-    );
-    for file in missing {
-        let name = file.name.as_deref().unwrap_or("unknown file");
-        message.push_str(&format!(
-            "\n• {name} (project {}, file {}): https://www.curseforge.com/projects/{}",
-            file.project_id, file.file_id, file.project_id
-        ));
-    }
-    message
+/// One line naming a skipped file and where to get it by hand.
+fn skipped_line(file: &MissingFile) -> String {
+    let name = file.name.as_deref().unwrap_or("unknown file");
+    format!(
+        "{name} (project {}, file {}): https://www.curseforge.com/projects/{}",
+        file.project_id, file.file_id, file.project_id
+    )
 }
 
 #[cfg(test)]
@@ -520,9 +551,14 @@ mod tests {
                 MissingFile { project_id: 5, file_id: 50, name: Some("../e.jar".into()) },
             ]
         );
-        let message = missing_message(&missing);
-        assert!(message.starts_with("3 files"));
-        assert!(message.contains("c.jar (project 3, file 30): https://www.curseforge.com/projects/3"));
+        assert_eq!(
+            skipped_line(&missing[1]),
+            "c.jar (project 3, file 30): https://www.curseforge.com/projects/3"
+        );
+        assert_eq!(
+            skipped_line(&missing[0]),
+            "unknown file (project 2, file 20): https://www.curseforge.com/projects/2"
+        );
     }
 
     #[test]

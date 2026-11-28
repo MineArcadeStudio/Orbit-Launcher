@@ -144,6 +144,11 @@ pub struct Instance {
     /// Modrinth project ids installed through the launcher. Used for updates.
     #[serde(default)]
     pub installed_projects: Vec<InstalledProject>,
+    /// Mods a modpack install had to leave out, one line each, for the dialog
+    /// that started it. Only set on the instance an install returns: never
+    /// saved, and never read back from the interface.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_files: Vec<String>,
 }
 
 /// A single piece of content installed via Modrinth, tracked for updates.
@@ -182,6 +187,7 @@ impl Instance {
             notes: None,
             settings: InstanceSettings::default(),
             installed_projects: vec![],
+            skipped_files: vec![],
         }
     }
 

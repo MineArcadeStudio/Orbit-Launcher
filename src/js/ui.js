@@ -446,6 +446,28 @@ export function toast(message, { kind = 'info', description, duration, actions =
   return toastId;
 }
 
+/**
+ * After a modpack install: names the mods it had to leave out (`instance.skippedFiles`, one line
+ * each with the CurseForge page), and stays until dismissed so the player can copy the list.
+ */
+export function toastSkippedFiles(instance) {
+  const skipped = instance?.skippedFiles ?? [];
+  if (skipped.length === 0) return;
+  const names = skipped.map((line) => line.replace(/ \(.*$/, ''));
+  const shown = names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
+  toast(`${skipped.length} mod${skipped.length === 1 ? ' was' : 's were'} skipped`, {
+    kind: 'warn',
+    description: `Couldn't be downloaded from CurseForge, so "${instance.name}" was installed without: ${shown}`,
+    duration: 0,
+    actions: [
+      {
+        label: 'Copy list',
+        onClick: () => navigator.clipboard.writeText(skipped.join('\n')).catch(() => {}),
+      },
+    ],
+  });
+}
+
 export function dismissToast(id) {
   clearTimeout(toastTimers.get(id));
   toastTimers.delete(id);

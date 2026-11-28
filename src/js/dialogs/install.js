@@ -23,6 +23,7 @@ import {
   setHtml,
   spinner,
   toast,
+  toastSkippedFiles,
 } from '../ui.js';
 
 // ---------- Shared helpers (also used by the Discover and project pages) ----------
@@ -532,6 +533,7 @@ export function openModpackInstallDialog(input, options = {}) {
       modal.setDismissable(true);
       modal.close();
       toast(`Installed “${instance.name}”`, { kind: 'success' });
+      toastSkippedFiles(instance);
       navigate(`/instance/${instance.id}`);
     } catch (error) {
       busy = false;

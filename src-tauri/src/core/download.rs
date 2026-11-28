@@ -370,6 +370,24 @@ pub async fn download_many(
     stage: &str,
     sink: ProgressSink,
 ) -> Result<DownloadReport> {
+    let (report, failed) = download_each(http, specs, concurrency, stage, sink).await;
+    // Surface the first error, if any.
+    match failed.into_iter().next() {
+        Some((_, error)) => Err(error),
+        None => Ok(report),
+    }
+}
+
+/// Like [`download_many`], but a file that fails doesn't stop the others: the
+/// report covers the files that arrived, and each failed file's destination is
+/// returned with its error.
+pub async fn download_each(
+    http: reqwest::Client,
+    specs: Vec<DownloadSpec>,
+    concurrency: usize,
+    stage: &str,
+    sink: ProgressSink,
+) -> (DownloadReport, Vec<(PathBuf, LauncherError)>) {
     if specs.is_empty() {
         sink(Progress {
             stage: stage.into(),
@@ -380,7 +398,7 @@ pub async fn download_many(
             files_total: 0,
             finished: true,
         });
-        return Ok(DownloadReport::default());
+        return (DownloadReport::default(), vec![]);
     }
 
     let total_bytes: u64 = specs.iter().map(|s| s.size).sum();
@@ -419,7 +437,7 @@ pub async fn download_many(
         finished: false,
     });
 
-    let results: Vec<Result<bool>> = futures::stream::iter(specs.into_iter().map(|spec| {
+    let results: Vec<(PathBuf, Result<bool>)> = futures::stream::iter(specs.into_iter().map(|spec| {
         let http = http.clone();
         let sink = sink.clone();
         let downloaded = downloaded.clone();
@@ -470,18 +488,18 @@ pub async fn download_many(
                 files_total,
                 finished: false,
             });
-            result
+            (spec.dest, result)
         }
     }))
     .buffer_unordered(concurrency.max(1))
     .collect()
     .await;
 
-    // Surface the first error, if any.
+    let failed: Vec<(PathBuf, LauncherError)> = results
+        .into_iter()
+        .filter_map(|(dest, result)| result.err().map(|error| (dest, error)))
+        .collect();
     let mut report = DownloadReport::default();
-    for result in results {
-        result?;
-    }
     report.downloaded = downloaded.load(std::sync::atomic::Ordering::Relaxed) as usize;
     report.skipped = skipped.load(std::sync::atomic::Ordering::Relaxed) as usize;
     report.bytes = bytes.load(std::sync::atomic::Ordering::Relaxed);
@@ -496,7 +514,7 @@ pub async fn download_many(
         finished: true,
     });
 
-    Ok(report)
+    (report, failed)
 }
 
 /// Fetch a JSON document with a helpful error message.
@@ -593,6 +611,31 @@ mod tests {
         let last = events.last().unwrap();
         assert!(last.finished);
         assert_eq!((last.files_done, last.files_total), (300, 300));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// One file failing doesn't stop the others; it comes back with its error.
+    #[tokio::test]
+    async fn download_each_reports_failures_and_keeps_going() {
+        let dir = std::env::temp_dir().join(format!("orbit-launcher-dl-each-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let present = dir.join("present.jar");
+        std::fs::write(&present, b"0123456789").unwrap();
+        let missing = dir.join("missing.jar");
+        let specs = vec![
+            DownloadSpec::new("nope://never", &present)
+                .with_sha1("does-not-matter")
+                .with_size(10)
+                .with_quick_verify(),
+            DownloadSpec::new("nope://never", &missing),
+        ];
+
+        let (report, failed) = download_each(reqwest::Client::new(), specs, 2, "modpack", Arc::new(|_| {})).await;
+
+        assert_eq!(report.skipped, 1);
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].0, missing);
+        assert!(!missing.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -4,7 +4,7 @@ import * as api from '../api.js';
 import { refreshInstances } from '../actions.js';
 import { navigate } from '../router.js';
 import { errorText, pickFile } from '../tauri.js';
-import { formatBytes, html, icon, loaderBadge, openModal, setHtml, spinner, toast } from '../ui.js';
+import { formatBytes, html, icon, loaderBadge, openModal, setHtml, spinner, toast, toastSkippedFiles } from '../ui.js';
 
 /** Open the dialog; with `path` (e.g. a dropped file) it skips the picker. */
 export function openImportModpackDialog(path) {
@@ -109,7 +109,8 @@ export function openImportModpackDialog(path) {
     try {
       const instance = await api.modpacks.import(packPath, name || undefined);
       await refreshInstances();
-      toast(`Imported “${instance.name}”`, { kind: 'success' });
+      toast(`Imported "${instance.name}"`, { kind: 'success' });
+      toastSkippedFiles(instance);
       modal.setDismissable(true);
       modal.close();
       navigate(`/instance/${instance.id}`);
