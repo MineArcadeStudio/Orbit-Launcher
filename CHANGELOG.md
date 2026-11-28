@@ -4,6 +4,17 @@ What changed in each Orbit Launcher release. The release build copies the sectio
 version onto the GitHub release page (and the Discord announcement), so write it for players:
 what they will notice, then what was fixed. A release without a section here does not build.
 
+## v0.6.9
+
+**CurseForge modpacks install even when some of their mods can't be downloaded.**
+
+- Before, one mod that couldn't be downloaded stopped the whole pack from installing. That happens when
+  a mod's author turns off downloads in other launchers, or a file was removed from CurseForge. Those
+  mods are now left out and the rest of the pack installs.
+- A message names the mods that were left out and stays until you close it. **Copy list** copies each
+  one with its CurseForge page, so you can download them yourself.
+- Works for packs from Discover and for CurseForge `.zip` files you import.
+
 ## v0.6.8
 
 **Fixed: Orbit Launcher couldn't be installed on a Mac.**
