@@ -59,7 +59,15 @@ async fn check_feed(app: &AppHandle, feed: &str, any_other_version: bool) -> Res
         .map_err(fail)?
         .check()
         .await
-        .map_err(fail)
+        .or_else(|error| match error {
+            // A release is being published: its update file is up but doesn't list this platform
+            // yet (the builds for each platform finish one by one). Nothing to install yet.
+            tauri_plugin_updater::Error::TargetsNotFound(_) | tauri_plugin_updater::Error::TargetNotFound(_) => {
+                log::info!("updater: {feed} has no build for this platform yet");
+                Ok(None)
+            }
+            error => Err(fail(error)),
+        })
 }
 
 /// Of two possible updates, the newer one (a failed check counts as nothing found, unless
