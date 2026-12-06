@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::core::instance::{
-    self, game_dir, slugify, Instance, InstanceSettings, InstalledProject, LoaderKind,
+    game_dir, slugify, Instance, InstanceSettings, InstalledProject, LoaderKind,
 };
 use crate::core::minecraft::loader;
 use crate::core::modpack;
@@ -92,6 +92,8 @@ pub async fn instance_create(
     }
 
     let mut instance = Instance::new(name, &args.game_version, args.loader);
+    // The folder (and id) is named after the instance, like `Fabulously-Optimized`.
+    instance.id = state.instances.read().await.free_id(&state.paths, &instance.name, None);
     instance.icon = resolve_icon(args.icon, &state.paths.instance_dir(&instance.id).join("icon.png"));
     instance.group = args.group;
     instance.tags = args.tags;
@@ -212,14 +214,21 @@ pub async fn instance_rename(
     if name.is_empty() {
         return Err(LauncherError::msg("The instance name can't be empty."));
     }
+    // The folder follows the name, unless a game is using it: then it keeps its folder
+    // until the next rename (or for good, which is fine, the folder is only a label).
+    let running = state.is_running(&id).await;
     let mut store = state.instances.write().await;
-    let instance = {
-        let entry = store.get_mut(&id)?;
-        entry.name = name;
-        entry.clone()
-    };
+    store.get_mut(&id)?.name = name.clone();
     store.persist(&state.paths, &id)?;
-    Ok(instance)
+    let mut id = id;
+    if !running {
+        let new_id = store.free_id(&state.paths, &name, Some(&id));
+        match store.move_folder(&state.paths, &id, &new_id) {
+            Ok(()) => id = new_id,
+            Err(error) => log::warn!("instances: kept folder {id} after rename: {error}"),
+        }
+    }
+    Ok(store.get(&id)?.clone())
 }
 
 #[tauri::command]
@@ -238,8 +247,8 @@ pub async fn instance_duplicate(
     let source = state.instances.read().await.get(&id)?.clone();
 
     let mut copy = source.clone();
-    copy.id = instance::new_id();
     copy.name = name.unwrap_or_else(|| format!("{} (copy)", source.name));
+    copy.id = state.instances.read().await.free_id(&state.paths, &copy.name, None);
     copy.created = chrono::Utc::now().to_rfc3339();
     copy.last_played = None;
     copy.play_time_secs = 0;
@@ -728,6 +737,12 @@ pub async fn instance_default_settings(state: State<'_, AppState>) -> Result<Ins
     Ok(defaults)
 }
 
+/// Instance folders renamed at start-up as `[old id, new id]` pairs, once.
+#[tauri::command]
+pub fn instance_take_renames(state: State<'_, AppState>) -> Vec<(String, String)> {
+    std::mem::take(&mut *state.renamed_folders.lock().unwrap_or_else(|p| p.into_inner()))
+}
+
 /// A generated, filesystem-friendly folder name for a new instance.
 #[tauri::command]
 pub fn instance_slug(name: String) -> String {
@@ -781,6 +796,8 @@ pub async fn modpack_import(
         &game_version,
         loader,
     );
+    // The folder (and id) is named after the instance, like `Fabulously-Optimized`.
+    instance.id = state.instances.read().await.free_id(&state.paths, &instance.name, None);
     instance.loader_version = loader_version.clone();
     instance.notes = index.summary.clone();
 

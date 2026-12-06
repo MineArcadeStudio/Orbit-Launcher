@@ -40,6 +40,9 @@ pub struct AppState {
     pub presence: crate::core::discord::Presence,
     /// Friends through Orbit Client's server: where it is, and the sign-in.
     pub social: crate::core::social::Social,
+    /// Instance folders renamed at start-up, `(old id, new id)`, for the UI to carry its
+    /// per-instance preferences over (taken once by `instance_take_renames`).
+    pub renamed_folders: std::sync::Mutex<Vec<(String, String)>>,
 }
 
 impl AppState {
@@ -49,6 +52,10 @@ impl AppState {
         let settings = Settings::load(&paths)?;
         let mut instances = InstanceStore::load(&paths)?;
         instances.reconcile(&paths)?;
+        // Instances from before 0.6.10 sit in random-looking folders; give them their names.
+        // Not ones a game left running by an earlier launcher may still have open.
+        let running: Vec<String> = crate::core::launch::load_running(&paths).into_iter().map(|g| g.instance_id).collect();
+        let renamed_folders = instances.name_folders(&paths, &running);
         let accounts = AccountStore::load(&paths)?;
 
         let http = reqwest::Client::builder()
@@ -73,6 +80,7 @@ impl AppState {
             next_session: std::sync::atomic::AtomicU64::new(1),
             presence,
             social: Default::default(),
+            renamed_folders: std::sync::Mutex::new(renamed_folders),
         })
     }
 

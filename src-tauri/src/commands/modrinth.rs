@@ -599,6 +599,8 @@ pub async fn modrinth_install_modpack(
         &game_version,
         loader,
     );
+    // The folder (and id) is named after the instance, like `Fabulously-Optimized`.
+    instance.id = state.instances.read().await.free_id(&state.paths, &instance.name, None);
     instance.icon = project.icon_url.clone();
     instance.loader_version = loader_version.clone();
     instance.notes = Some(project.description.clone());
@@ -713,6 +715,8 @@ pub(crate) async fn install_cf_pack(
         .or_else(|| meta.map(|(p, _)| p.title.clone()))
         .unwrap_or_else(|| manifest.name.clone());
     let mut instance = Instance::new(display_name, &game_version, loader);
+    // The folder (and id) is named after the instance, like `Fabulously-Optimized`.
+    instance.id = state.instances.read().await.free_id(&state.paths, &instance.name, None);
     instance.icon = meta.and_then(|(p, _)| p.icon_url.clone());
     instance.loader_version = loader_version.clone();
     instance.notes = meta.map(|(p, _)| p.description.clone());

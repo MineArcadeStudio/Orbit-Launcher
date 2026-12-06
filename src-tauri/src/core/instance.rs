@@ -268,6 +268,53 @@ pub fn new_id() -> String {
     short[..10].to_string()
 }
 
+/// The folder name (and id) for an instance called `name`: the name itself, kept readable,
+/// with anything a folder or a launcher link can't hold turned into `-`. "Fabulously Optimized
+/// 1.21" becomes `Fabulously-Optimized-1.21`. Uniqueness is up to [`InstanceStore::free_id`].
+pub fn folder_name(name: &str) -> String {
+    let mut out = String::new();
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '.' {
+            out.push(ch);
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+        if out.len() >= 48 {
+            break;
+        }
+    }
+    let mut out = out.trim_matches(|c| c == '-' || c == '.').to_string();
+    while out.contains("..") {
+        out = out.replace("..", ".");
+    }
+    if out.is_empty() {
+        out = "Instance".to_string();
+    }
+    // Windows refuses these as folder names, with or without an extension.
+    let stem = out.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.len() == 4
+            && stem.as_bytes()[3].is_ascii_digit());
+    if reserved {
+        out.push_str("-instance");
+    }
+    out
+}
+
+/// Ids made by launchers before 0.6.10: ten random hex characters, like `2ea0356805`.
+pub fn is_generated_id(id: &str) -> bool {
+    id.len() == 10 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Whether an id works in a launcher link and a folder name as it is. A folder copied in by
+/// hand (`My Pack (old)`) is adopted under its own name and fails this until it's renamed.
+pub fn is_clean_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.starts_with('.')
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
 /// Create a URL/filesystem slug from a display name.
 pub fn slugify(name: &str) -> String {
     let mut out = String::new();
@@ -357,6 +404,83 @@ impl InstanceStore {
             .iter_mut()
             .find(|i| i.id == id)
             .ok_or_else(|| LauncherError::NotFound(format!("instance `{id}`")))
+    }
+
+    /// A free folder name (and id) for an instance called `name`: [`folder_name`], then `-2`,
+    /// `-3`... if another instance or folder already has it. Compared without case, because
+    /// Windows and macOS folders are. `except` is the instance being renamed, whose own name
+    /// doesn't count as taken.
+    pub fn free_id(&self, paths: &AppPaths, name: &str, except: Option<&str>) -> String {
+        let base = folder_name(name);
+        let taken = |candidate: &str| {
+            let own = except.is_some_and(|id| id.eq_ignore_ascii_case(candidate));
+            !own && (self.instances.iter().any(|i| i.id.eq_ignore_ascii_case(candidate))
+                || paths.instance_dir(candidate).exists())
+        };
+        if !taken(&base) {
+            return base;
+        }
+        (2..)
+            .map(|n| format!("{base}-{n}"))
+            .find(|candidate| !taken(candidate))
+            .expect("some number is free")
+    }
+
+    /// Move an instance to the folder `new_id` and give it that id. Paths saved inside the
+    /// instance (its icon, a game folder override inside it) follow the folder.
+    pub fn move_folder(&mut self, paths: &AppPaths, id: &str, new_id: &str) -> Result<()> {
+        if id == new_id {
+            return Ok(());
+        }
+        let from = paths.instance_dir(id);
+        let to = paths.instance_dir(new_id);
+        // A different spelling of the same folder (only the case changed) is still a rename.
+        if to.exists() && !id.eq_ignore_ascii_case(new_id) {
+            return Err(LauncherError::msg(format!("A folder called {new_id} already exists.")));
+        }
+        std::fs::rename(&from, &to)?;
+        let old_prefix = from.to_string_lossy().to_string();
+        let new_prefix = to.to_string_lossy().to_string();
+        let follow = |path: &mut Option<String>| {
+            if let Some(p) = path {
+                if let Some(rest) = p.strip_prefix(&old_prefix) {
+                    *p = format!("{new_prefix}{rest}");
+                }
+            }
+        };
+        let instance = self.get_mut(id)?;
+        instance.id = new_id.to_string();
+        follow(&mut instance.icon);
+        follow(&mut instance.settings.game_dir);
+        self.persist(paths, new_id)
+    }
+
+    /// One-time tidy-up: instances still in a random-looking folder (`2ea0356805`), or one a
+    /// link can't hold (`My Pack (old)`), move to one named after them. `skip` are instances a game may still be using. Returns the
+    /// `(old id, new id)` of every move; a folder that can't be moved (open in Explorer, a
+    /// game still running) keeps its old name and is tried again next start.
+    pub fn name_folders(&mut self, paths: &AppPaths, skip: &[String]) -> Vec<(String, String)> {
+        let mut moved = Vec::new();
+        let ids: Vec<(String, String)> = self
+            .instances
+            .iter()
+            .filter(|i| (is_generated_id(&i.id) || !is_clean_id(&i.id)) && !skip.contains(&i.id))
+            .map(|i| (i.id.clone(), i.name.clone()))
+            .collect();
+        for (id, name) in ids {
+            let new_id = self.free_id(paths, &name, Some(&id));
+            if new_id == id {
+                continue;
+            }
+            match self.move_folder(paths, &id, &new_id) {
+                Ok(()) => {
+                    log::info!("instances: moved folder {id} to {new_id}");
+                    moved.push((id, new_id));
+                }
+                Err(error) => log::warn!("instances: could not rename folder {id} to {new_id}: {error}"),
+            }
+        }
+        moved
     }
 
     /// Persist a single instance to `<instance>/instance.json` and to the index.
@@ -623,5 +747,72 @@ mod tests {
 
         assert!(instance.prune_invalid_projects());
         assert_eq!(instance.installed_projects[0].files, vec!["mods/a.jar"]);
+    }
+
+    #[test]
+    fn folder_names_are_readable_and_safe() {
+        assert_eq!(folder_name("Fabulously Optimized 1.21"), "Fabulously-Optimized-1.21");
+        assert_eq!(folder_name("  My  Pack!! (copy) "), "My-Pack-copy");
+        assert_eq!(folder_name("../../evil"), "evil");
+        assert_eq!(folder_name("a..b"), "a.b");
+        assert_eq!(folder_name("日本語"), "Instance");
+        assert_eq!(folder_name(""), "Instance");
+        assert_eq!(folder_name("con"), "con-instance");
+        assert_eq!(folder_name("COM1.txt"), "COM1.txt-instance");
+        assert_eq!(folder_name("Combat"), "Combat");
+        assert!(folder_name(&"x".repeat(200)).len() <= 48);
+        assert!(is_generated_id("2ea0356805"));
+        assert!(!is_generated_id("Survival"));
+        assert!(is_clean_id("My-Pack_1.21"));
+        assert!(!is_clean_id("My Pack"));
+        assert!(!is_clean_id(".hidden"));
+    }
+
+    #[test]
+    fn free_ids_skip_taken_names_without_case() {
+        let paths = scratch_paths("free-id");
+        let mut store = InstanceStore::default();
+        let mut one = Instance::new("Survival", "1.21", LoaderKind::Vanilla);
+        one.id = "Survival".into();
+        store.instances.push(one);
+        std::fs::create_dir_all(paths.instance_dir("survival-2")).unwrap();
+        assert_eq!(store.free_id(&paths, "Survival", None), "Survival-3");
+        assert_eq!(store.free_id(&paths, "survival", Some("Survival")), "survival");
+        assert_eq!(store.free_id(&paths, "Creative", None), "Creative");
+        let _ = std::fs::remove_dir_all(&paths.root);
+    }
+
+    #[test]
+    fn old_random_folders_get_named_after_their_instance() {
+        let paths = scratch_paths("name-folders");
+        let mut store = InstanceStore::default();
+        for (id, name) in [("2ea0356805", "Fabulously Optimized"), ("aaaaaaaaaa", "Busy"), ("Kept", "Kept"), ("My Pack", "My Pack")] {
+            let mut instance = Instance::new(name, "1.21", LoaderKind::Vanilla);
+            instance.id = id.into();
+            let dir = paths.instance_dir(id);
+            std::fs::create_dir_all(dir.join("mods")).unwrap();
+            instance.icon = Some(dir.join("icon.png").to_string_lossy().to_string());
+            store.instances.push(instance);
+            store.persist(&paths, id).unwrap();
+        }
+        let moved = store.name_folders(&paths, &["aaaaaaaaaa".to_string()]);
+        assert_eq!(moved, vec![
+            ("2ea0356805".to_string(), "Fabulously-Optimized".to_string()),
+            ("My Pack".to_string(), "My-Pack".to_string()),
+        ]);
+        assert!(paths.instance_dir("Fabulously-Optimized").join("mods").is_dir());
+        assert!(!paths.instance_dir("2ea0356805").exists());
+        let fo = store.get("Fabulously-Optimized").unwrap();
+        assert_eq!(fo.icon.as_deref(), Some(paths.instance_dir("Fabulously-Optimized").join("icon.png").to_string_lossy().as_ref()));
+        assert!(store.get("aaaaaaaaaa").is_ok(), "a running game keeps its folder");
+        let on_disk: Instance = read_json(&paths.instance_file("Fabulously-Optimized")).unwrap().unwrap();
+        assert_eq!(on_disk.id, "Fabulously-Optimized");
+
+        // The next start finds the same instances under their new names, and moves nothing.
+        let mut again = InstanceStore::load(&paths).unwrap();
+        again.reconcile(&paths).unwrap();
+        assert_eq!(again.instances.len(), 4);
+        assert!(again.name_folders(&paths, &["aaaaaaaaaa".to_string()]).is_empty());
+        let _ = std::fs::remove_dir_all(&paths.root);
     }
 }

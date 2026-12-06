@@ -160,6 +160,8 @@ async fn import_one(
 
     // Create a blank instance with the version and loader the user chose.
     let mut instance = Instance::new(name, &request.game_version, request.loader);
+    // The folder (and id) is named after the instance, like `Fabulously-Optimized`.
+    instance.id = state.instances.read().await.free_id(&state.paths, &instance.name, None);
     instance.icon = None;
     instance.group = None;
     instance.tags = vec![];

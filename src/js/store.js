@@ -135,4 +135,11 @@ export const prefs = {
       // Storage full or unavailable: preferences are best effort.
     }
   },
+  remove(key) {
+    try {
+      localStorage.removeItem(`${STORAGE_PREFIX}${key}`);
+    } catch {
+      // Best effort, like set.
+    }
+  },
 };

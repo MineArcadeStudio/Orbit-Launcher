@@ -64,7 +64,10 @@ export const instances = {
   /** args: { name, gameVersion, loader, loaderVersion?, icon?, group?, tags?, installLoader? } */
   create: (args) => invoke('instance_create', { args }),
   update: (instance) => invoke('instance_update', { instance }),
+  /** Resolves to the instance; its id (and folder) follow the new name unless a game is using it. */
   rename: (id, name) => invoke('instance_rename', { id, name }),
+  /** [[oldId, newId], ...] for folders renamed at startup, once. */
+  takeRenames: () => invoke('instance_take_renames'),
   duplicate: (id, name) => invoke('instance_duplicate', { id, name: name ?? null }),
   remove: (id, deleteFiles) => invoke('instance_delete', { id, deleteFiles }),
   /** force: delete the installed profile first, so a broken loader install can be repaired. */

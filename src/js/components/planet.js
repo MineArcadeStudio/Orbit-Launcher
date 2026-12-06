@@ -27,7 +27,7 @@ function hash(text) {
 
 /** The world an instance is drawn as: picked by the player, else the Orbit Client gas giant, else from its id. */
 export function planetOf(instance) {
-  const seed = (hash(instance.id) % 97) + 1;
+  const seed = prefs.get(`planetSeed.${instance.id}`, null) ?? (hash(instance.id) % 97) + 1;
   const picked = prefs.get(`planet.${instance.id}`, null);
   if (picked) return { kind: kindById(picked), seed };
   if (instance.tags?.includes('orbit-client')) return { kind: kindById('gas'), seed: 7 };
@@ -42,6 +42,15 @@ export function planetOf(instance) {
 
 export function setPlanetKind(instanceId, kindId) {
   prefs.set(`planet.${instanceId}`, kindId);
+}
+
+/** An instance's id changed (its folder was renamed): keep the world it was drawn as. */
+export function movePlanet(instance, oldId) {
+  const before = planetOf({ ...instance, id: oldId });
+  prefs.set(`planet.${instance.id}`, before.kind.id);
+  prefs.set(`planetSeed.${instance.id}`, before.seed);
+  prefs.remove(`planet.${oldId}`);
+  prefs.remove(`planetSeed.${oldId}`);
 }
 
 let uid = 0;

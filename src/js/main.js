@@ -25,6 +25,7 @@ import { loadNews } from './news.js';
 import { hasUnseenUpdates } from './pages/updates.js';
 import { hideSplash } from './splash.js';
 import { maybeStartOnboarding } from './onboarding.js';
+import { movePlanet } from './components/planet.js';
 
 // ---------- Routes ----------
 
@@ -328,6 +329,22 @@ const setBootStage = text => {
   if (label) label.textContent = text;
 };
 
+/**
+ * Instances that still had a random folder (`2ea0356805`) were moved to one named after them
+ * as the launcher started. Their id is the folder name, so per-instance preferences move too.
+ */
+async function carryOverRenamedFolders() {
+  try {
+    const renames = await api.instances.takeRenames();
+    for (const [oldId, newId] of renames) {
+      const instance = store.instances?.find((i) => i.id === newId);
+      if (instance) movePlanet(instance, oldId);
+    }
+  } catch (error) {
+    console.warn('Could not carry over renamed instance folders', error);
+  }
+}
+
 async function boot() {
   mountStartupStatus($('#startup-status'));
   initTooltips();
@@ -345,6 +362,7 @@ async function boot() {
     setBootStage('Connecting your instances and account…');
     await listenToBackend();
     await Promise.all([refreshInstances(), refreshAccounts(), refreshRunning()]);
+    await carryOverRenamedFolders();
     await showLauncher();
     maybeStartOnboarding();
     startUpdateCheck();

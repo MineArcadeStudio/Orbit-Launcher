@@ -4,6 +4,7 @@
 // Route: #/instance/:id/:tab?  (tab defaults to `content`)
 import * as api from '../api.js';
 import { featuredServer, joinFeaturedServer, launchInstance, refreshInstances, runningCount, stopInstance } from '../actions.js';
+import { movePlanet } from '../components/planet.js';
 import { openScanDialog } from '../dialogs/scan.js';
 import { navigate } from '../router.js';
 import { store } from '../store.js';
@@ -211,8 +212,14 @@ export function render(root, params) {
     if (!name || name === instance.name) return;
     try {
       const updated = await api.instances.rename(id, name);
-      refreshInstances();
-      if (!disposed) ctx.setInstance(updated);
+      if (updated.id !== id) movePlanet(updated, id);
+      await refreshInstances();
+      // The folder followed the name, so the instance has a new id and a new address.
+      if (updated.id !== id) {
+        if (!disposed) navigate(`/instance/${encodeURIComponent(updated.id)}/${tab}`, { replace: true });
+      } else if (!disposed) {
+        ctx.setInstance(updated);
+      }
       toast('Renamed', { kind: 'success' });
     } catch (error) {
       toastError(error, "Couldn't rename the instance");

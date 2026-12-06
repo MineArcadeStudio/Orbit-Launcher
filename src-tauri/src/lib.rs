@@ -104,6 +104,7 @@ pub fn run() {
             commands::instance::instance_content_dir_name,
             commands::instance::instance_default_settings,
             commands::instance::instance_slug,
+            commands::instance::instance_take_renames,
             commands::instance::modpack_preview,
             commands::instance::modpack_import,
             commands::instance::modpack_export,
