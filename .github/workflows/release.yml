@@ -9,7 +9,8 @@
 #
 # Required repository secrets:
 #   TAURI_SIGNING_PRIVATE_KEY          contents of the updater signing key file
-#                                      (the existing key is %USERPROFILE%\.tauri\minearcade.key)
+#                                      (since 0.6.10: orbit-launcher-2026-12.key; 0.6.10 itself is
+#                                      signed with the old key so older launchers can install it)
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD key password (empty if none)
 name: Release
 

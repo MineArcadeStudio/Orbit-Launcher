@@ -57,7 +57,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU4MzBDMTQ3RDBFQUM4OTQKUldTVXlPclFSOEV3V0pVc1kyaXhySzNKbURzM25GenpaYjl0S2E2OWRTQWpPb2J5NDE1bVlBZXQK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYxNTI2MkE4Q0JDOUMxQjcKUldTM3djbkxxR0pTOFQrc0J3SXBKNlpHMEt5Q1JJUGpmNDI0blNNZkdaWENDL1p3TllFUmFHMlkK",
       "requireSignedVersion": true,
       "endpoints": [
         "https://github.com/MineArcadeStudio/Orbit-Launcher/releases/latest/download/latest.json"
