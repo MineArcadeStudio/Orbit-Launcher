@@ -28,12 +28,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Beta builds (this is the Orbit-Launcher-BETA repo) are Windows only, like Party Chat, and NSIS
+          # only: the MSI installer can't hold a version like 0.6.11-beta.1. The updater uses NSIS anyway.
           - platform: windows-latest
             name: Windows
-          - platform: ubuntu-latest
-            name: Linux
-          - platform: macos-latest
-            name: macOS
 
     runs-on: ${{ matrix.platform }}
 
@@ -90,7 +88,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          args: ${{ matrix.platform == 'ubuntu-latest' && '--bundles deb,rpm,appimage' || matrix.platform == 'macos-latest' && '--target universal-apple-darwin' || '' }}
+          args: --bundles nsis
           # Point the Windows updater entry at the NSIS installer (per-user, no
           # elevation), which is what the passive install mode expects.
           updaterJsonPreferNsis: true
@@ -100,15 +98,11 @@ jobs:
           releaseBody: |
             ${{ steps.notes.outputs.body }}
 
-            **Install**
-            - **Windows:** `Orbit Launcher_*_x64-setup.exe` (or the `.msi`).
-            - **Linux:** `Orbit Launcher_*_amd64.AppImage` (`chmod +x` and run), or the `.deb` / `.rpm`.
-            - **macOS (Apple Silicon and Intel):** open `Orbit Launcher_*_universal.dmg` and drag Orbit Launcher
-              into Applications. The first time you open it, macOS says it can't check the app: open
-              System Settings > Privacy & Security, scroll down and click **Open Anyway** (only needed once).
-
-            Already installed? Orbit Launcher updates itself: accept the prompt or use Settings > Updates.
+            **Beta build (Windows).** The easy way in: Orbit Launcher > Settings > Beta & help > Be a beta
+            tester, then Settings > Updates. Or install `Orbit Launcher_*_x64-setup.exe` from here.
+            Turn Be a beta tester off to go back to the stable release.
           releaseDraft: false
+          # Not a pre-release: the launcher reads this repo's releases/latest, which skips pre-releases.
           prerelease: false
 
       # A macOS app whose signature doesn't cover the whole bundle is shown as "damaged" and can't be

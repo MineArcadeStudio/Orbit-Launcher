@@ -4,6 +4,25 @@ What changed in each Orbit Launcher release. The release build copies the sectio
 version onto the GitHub release page (and the Discord announcement), so write it for players:
 what they will notice, then what was fixed. A release without a section here does not build.
 
+## v0.6.11-beta.1
+
+**Beta: Party Chat, voice calls with your Orbit friends on any server.**
+
+This is a beta build for testers: it has everything in 0.6.10, plus the new features below. Turn off
+Settings > Beta & help > Be a beta tester to go back to the stable release. If something goes wrong, use
+Get logs there and send the zip in your report.
+
+- **Party Chat**: call a friend from the Friends page and talk while you play, even when you're on
+  different servers or one of you is still in the launcher. Up to 8 people in a call: call more friends to
+  invite them.
+- Incoming calls ring in the launcher with Answer and Decline. The call card shows who's in the call and
+  who's talking, with mute and deafen, and how long the call has been going.
+- When you start a game with Orbit Client, the game takes the call over and the launcher goes quiet, so
+  you're never in the call twice.
+- Voice is encrypted between you and Party Chat's server, and players you've blocked can't call you or join
+  your call.
+- Windows only for now.
+
 ## v0.6.10
 
 **Become a beta tester, send your logs in one click, and instance folders with real names.**
