@@ -22,15 +22,62 @@ function countdown(now) {
   return { days, clock: `${pad(hours)}:${pad(minutes)}:${pad(seconds)}` };
 }
 
-/** What a door is: 'today', 'claimed', 'missed' (a past day not claimed) or 'locked' (still to come). */
-function doorState(day, today, claimed, season) {
-  if (claimed.has(day)) return 'claimed';
+/**
+ * What a door is: 'today' (can be opened now), 'claimed', 'missed' (its time is over) or 'locked' (still to come).
+ * The server decides which doors are open: a door stays open while it's that December date anywhere on Earth
+ * (about 50 hours), so it can open before midnight here and stay open after. Without the server (offline,
+ * signed out, preview) only the local date counts.
+ */
+function doorState(day, today, claims, season) {
+  if (claims.claimed.has(day)) return 'claimed';
+  if (claims.available) {
+    if (claims.open.has(day)) return 'today';
+    const now = Date.now();
+    return now >= closesAt(day, adventNow()) ? 'missed' : 'locked';
+  }
   if (season === 'christmas' || (today && day < today)) return 'missed';
   if (day === today) return 'today';
   return 'locked';
 }
 
-function openDoor(entry, state, claims, onClaimed) {
+/** When a door opens on the server: the moment it's December `day` somewhere (UTC+14). */
+function opensAt(day, now) {
+  return Date.UTC(now.getFullYear(), 11, day) - 14 * 3600000;
+}
+
+/** When a door shuts on the server: the moment December `day` ends everywhere (UTC-12). */
+function closesAt(day, now) {
+  return Date.UTC(now.getFullYear(), 11, day + 1) + 12 * 3600000;
+}
+
+/** "5h 12m", "12m", "45s" until a time. */
+function untilText(ms) {
+  const left = Math.max(0, ms);
+  const h = Math.floor(left / 3600000);
+  const m = Math.floor(left / 60000) % 60;
+  if (h > 0) return `${h}h ${pad(m)}m`;
+  if (m > 0) return `${m}m`;
+  return `${Math.ceil(left / 1000)}s`;
+}
+
+/** The footer line: doors you can open now, else when the next one opens. */
+function footerLine(today, claims, season, now) {
+  if (season === 'countdown') return html`<span>${icon('lock', 'icon-sm')} The first door opens on December 1</span>`;
+  if (season !== 'open' && !(claims.available && claims.open.size)) return html`<span>${icon('star', 'icon-sm')} See you next December</span>`;
+  const openable = ADVENT.filter((e) => doorState(e.day, today, claims, season) === 'today').map((e) => e.day);
+  if (openable.length === 1) return html`<span>${icon('sparkles', 'icon-sm')} Door ${openable[0]} is open: tap it to unwrap</span>`;
+  if (openable.length > 1) return html`<span>${icon('sparkles', 'icon-sm')} Doors ${openable.join(' and ')} are open: tap to unwrap</span>`;
+  const next = ADVENT.find((e) => !claims.claimed.has(e.day) && doorState(e.day, today, claims, season) === 'locked');
+  if (!next) return html`<span>${icon('check-circle', 'icon-sm')} All done. Merry Christmas!</span>`;
+  const at = claims.available ? opensAt(next.day, now) : new Date(now.getFullYear(), 11, next.day).getTime();
+  return html`<span>${icon('clock', 'icon-sm')} Door ${next.day} opens in <b data-next-door="${at}">${untilText(at - Date.now())}</b></span>`;
+}
+
+function openDoor(entry, state, claims, onClaimed, today) {
+  // A door the server has open on another local date: early (already the day somewhere) or a last chance.
+  const when = state !== 'today' || !today || entry.day === today ? 'Today only'
+    : entry.day > today ? 'Open early: it’s already December ' + entry.day + ' somewhere'
+    : 'Last chance: it’s still December ' + entry.day + ' somewhere';
   const revealed = state === 'claimed' || state === 'missed' || state === 'today';
   const modal = openModal({
     ariaLabel: `Day ${entry.day}: ${revealed ? entry.name : 'a surprise'}`,
@@ -43,12 +90,12 @@ function openDoor(entry, state, claims, onClaimed) {
           ${sprite(entry.day, `is-large ${revealed ? '' : 'is-hidden'} ${state === 'today' ? 'is-wrapped' : ''}`)}
         </div>
         <span class="advent-door-day">December ${entry.day}</span>
-        <h2>${revealed && state !== 'today' ? entry.name : state === 'today' ? 'Today’s gift' : 'A surprise'}</h2>
+        <h2>${revealed && state !== 'today' ? entry.name : state === 'today' ? (entry.day === today ? 'Today’s gift' : 'A gift for you') : 'A surprise'}</h2>
         <p class="advent-door-type" data-type>${revealed && state !== 'today' ? `${entry.type} · Limited edition` : state === 'today' ? 'Unwrap it to see what it is' : `Unwraps on December ${entry.day}`}</p>
         <p class="advent-door-blurb" data-blurb ${state === 'today' || !revealed ? 'hidden' : ''}>${entry.blurb}</p>
         <div class="advent-door-actions" data-actions>
           ${state === 'today' ? html`<button class="btn btn-primary advent-unwrap" data-unwrap>${icon('gift', 'icon-sm')} Unwrap</button>`
-            : state === 'claimed' ? html`<span class="advent-owned">${icon('check-circle', 'icon-sm')} In your wardrobe</span>`
+            : state === 'claimed' ? html`<span class="advent-owned">${icon('check-circle', 'icon-sm')} In your wardrobe</span><span class="advent-note">Find it first in the ${entry.type} list of your Orbit Client wardrobe.</span>`
             : state === 'missed' ? html`<span class="advent-missed">This one was only available on December ${entry.day}.</span>`
             : html`<span class="advent-missed">${icon('lock', 'icon-sm')} Come back on December ${entry.day}</span>`}
         </div>
@@ -68,7 +115,7 @@ function openDoor(entry, state, claims, onClaimed) {
       const reveal = () => {
         door.classList.add('is-unwrapped');
         modal.root.querySelector('h2').textContent = entry.name;
-        modal.root.querySelector('[data-type]').textContent = `${entry.type} · Limited edition · Today only`;
+        modal.root.querySelector('[data-type]').textContent = `${entry.type} · Limited edition · ${when}`;
         modal.root.querySelector('[data-blurb]').hidden = false;
         setHtml(modal.root.querySelector('[data-actions]'), claimRow());
       };
@@ -83,7 +130,7 @@ function openDoor(entry, state, claims, onClaimed) {
       claim.disabled = true;
       setHtml(claim, html`${icon('sparkles', 'icon-sm')} Claiming…`);
       onClaimed(entry.day).then(
-        () => setHtml(modal.root.querySelector('[data-actions]'), html`<span class="advent-owned">${icon('check-circle', 'icon-sm')} In your wardrobe</span><span class="advent-note">Open the wardrobe in Orbit Client and press Refresh to wear it.</span>`),
+        () => setHtml(modal.root.querySelector('[data-actions]'), html`<span class="advent-owned">${icon('check-circle', 'icon-sm')} In your wardrobe</span><span class="advent-note">In Orbit Client it’s first in the ${entry.type} list of your wardrobe (within a minute, or press Refresh).</span>`),
         (error) => {
           claim.disabled = false;
           setHtml(claim, html`${icon('sparkles', 'icon-sm')} Claim for Orbit Client`);
@@ -96,7 +143,8 @@ function openDoor(entry, state, claims, onClaimed) {
 
 export function mountAdventCalendar(root) {
   let disposed = false;
-  let claims = { claimed: new Set(), available: false, preview: adventPreview };
+  let claims = { claimed: new Set(), open: new Set(), available: false, preview: adventPreview };
+  let loadedAt = 0;
   let timer = 0;
   let drawnSeason = null;
 
@@ -121,7 +169,7 @@ export function mountAdventCalendar(root) {
       </div>
       <div class="advent-grid" role="list">
         ${ADVENT.map((entry) => {
-          const state = doorState(entry.day, today, claims.claimed, season);
+          const state = doorState(entry.day, today, claims, season);
           return html`<button role="listitem" class="advent-tile is-${state}" data-door="${entry.day}" style="--d:${entry.day}" aria-label="December ${entry.day}${state === 'claimed' ? `, ${entry.name}, claimed` : state === 'today' ? ', open today' : state === 'missed' ? ', missed' : ', locked'}">
             <span class="advent-num">${entry.day}</span>
             ${state === 'claimed' || state === 'missed' ? sprite(entry.day) : state === 'today' ? html`<span class="advent-today-mark">${icon('gift')}</span>` : ''}
@@ -129,10 +177,7 @@ export function mountAdventCalendar(root) {
         })}
       </div>
       <footer class="advent-foot">
-        ${season === 'countdown'
-          ? html`<span>${icon('lock', 'icon-sm')} The first door opens on December 1</span>`
-          : today ? html`<span>${icon('sparkles', 'icon-sm')} Door ${today} is open: tap it to unwrap</span>`
-          : html`<span>${icon('star', 'icon-sm')} See you next December</span>`}
+        ${footerLine(today, claims, season, now)}
         <a class="home-text-btn" href="#/updates">Orbit Updates ${icon('arrow-right', 'icon-sm')}</a>
       </footer>`);
   }
@@ -149,6 +194,15 @@ export function mountAdventCalendar(root) {
       root.classList.add('home-advent');
       drawAdvent();
       return;
+    }
+    // Doors open and shut by the server's clock, not just at midnight here: ask again every few minutes, and
+    // redraw when the next door's countdown runs out.
+    if (claims.available && Date.now() - loadedAt > 5 * 60000) refreshClaims();
+    const nextEl = root.querySelector('[data-next-door]');
+    if (nextEl) {
+      const left = Number(nextEl.dataset.nextDoor) - Date.now();
+      if (left <= 0) return refreshClaims();
+      nextEl.textContent = untilText(left);
     }
     const { days, clock } = countdown(now);
     const daysEl = root.querySelector('[data-days]');
@@ -179,22 +233,33 @@ export function mountAdventCalendar(root) {
     if (!tile) return;
     const now = adventNow();
     const entry = ADVENT[Number(tile.dataset.door) - 1];
-    openDoor(entry, doorState(entry.day, adventToday(now), claims.claimed, adventSeason(now)), claims, async (day) => {
+    openDoor(entry, doorState(entry.day, adventToday(now), claims, adventSeason(now)), claims, async (day) => {
       claims = await claimAdventDay(day);
+      loadedAt = Date.now();
+      drawnDay = null;
+      tick();
+    }, adventToday(now));
+  };
+
+  let loading = false;
+  function refreshClaims() {
+    if (loading) return;
+    loading = true;
+    loadedAt = Date.now();
+    loadAdventClaims().then((result) => {
+      loading = false;
+      if (disposed) return;
+      claims = result;
+      loadedAt = Date.now();
       drawnDay = null;
       tick();
     });
-  };
+  }
 
   root.addEventListener('click', onClick);
   tick();
   timer = setInterval(tick, 1000);
-  loadAdventClaims().then((result) => {
-    if (disposed) return;
-    claims = result;
-    drawnDay = null;
-    tick();
-  });
+  refreshClaims();
   return () => {
     disposed = true;
     clearInterval(timer);
