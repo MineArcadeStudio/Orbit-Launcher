@@ -79,6 +79,11 @@ fn pick_asset<'a>(release: &'a Release, game_version: &str) -> Option<&'a Asset>
         .or_else(|| jars().find(|a| !a.name.contains('+')))
 }
 
+/// Whether Orbit Client is installed in this instance (Party Chat hands the call to the game then).
+pub(crate) fn has_orbit_client(instance: &Instance) -> bool {
+    installed_version(instance).is_some()
+}
+
 fn installed_version(instance: &Instance) -> Option<&InstalledProject> {
     instance.installed_projects.iter().find(|p| p.project_id == PROJECT_ID)
 }

@@ -8,6 +8,7 @@ pub mod java;
 pub mod launch;
 pub mod modrinth;
 pub mod orbit;
+pub mod party;
 pub mod performance;
 pub mod scan;
 pub mod screenshots;

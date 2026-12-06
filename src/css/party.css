@@ -1,0 +1,157 @@
+/* Party Chat (beta): the floating call dock, in the same frosted glass as every other container.
+   Bottom left: clear of the toasts (bottom right) and of the chat's Send button. */
+.party-dock {
+  position: fixed;
+  left: 22px;
+  bottom: 22px;
+  z-index: 60;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.party-dock[hidden] { display: none; }
+
+.party-call,
+.party-invite {
+  border-radius: 24px;
+  background: var(--container-bg, var(--glass-material));
+  border: var(--container-border, 1px solid var(--line-strong));
+  box-shadow: var(--container-shadow, var(--glass-shadow)), 0 24px 70px rgba(6, 21, 16, .28);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  animation: party-in .32s cubic-bezier(.2, .9, .3, 1.15) both;
+}
+@keyframes party-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+
+/* ---- the call */
+.party-call { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; }
+.party-dock-head { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.party-dock-head strong { color: var(--heading); font-size: 14px; letter-spacing: .01em; }
+.party-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 0 var(--primary-line);
+  animation: party-live 2s ease-out infinite;
+}
+@keyframes party-live { 0% { box-shadow: 0 0 0 0 var(--primary-line); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+.party-beta {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: #3a2a0c;
+  background: var(--amber);
+}
+.party-clock { margin-left: auto; color: var(--faint); font-variant-numeric: tabular-nums; font-size: 12px; }
+
+.party-members { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 6px; }
+.party-member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text);
+  text-align: center;
+}
+.party-member > .truncate { max-width: 100%; font-weight: 600; }
+.party-member small { min-height: 14px; font-size: 11px; color: var(--faint); }
+.party-member-head {
+  position: relative;
+  border-radius: 12px;
+  box-shadow: 0 0 0 2px transparent;
+  transition: box-shadow .15s ease, transform .15s ease;
+}
+.party-member-head .avatar { border-radius: 12px; }
+.party-member.is-talking .party-member-head {
+  box-shadow: 0 0 0 2px var(--primary), 0 0 16px var(--primary-line);
+  transform: scale(1.05);
+}
+.party-member.is-talking small { color: var(--primary); }
+.party-member.is-muted small { color: #ff8a8a; }
+.party-member-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: #fff;
+  background: #e5484d;
+  box-shadow: 0 0 0 2px var(--bg-2, #13231d);
+}
+.party-member-badge .icon { width: 11px; height: 11px; }
+.party-member.is-ringing { opacity: .55; }
+.party-member.is-ringing .party-member-head { animation: party-ring 1.4s ease-in-out infinite; }
+@keyframes party-ring { 50% { box-shadow: 0 0 0 2px var(--line-strong); } }
+
+.party-meter { position: relative; height: 6px; border-radius: 999px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.party-meter i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--faint);
+  opacity: .55;
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform .09s linear, background .15s ease, opacity .15s ease;
+}
+.party-meter i.is-sending { background: var(--primary); opacity: 1; }
+
+.party-note { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
+.party-note.is-problem { color: #ff8a8a; }
+
+.party-actions { display: flex; align-items: center; gap: 8px; }
+.party-leave { margin-left: auto; }
+
+/* Round icon buttons: mute, deafen, answer, decline. */
+.party-round {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--text);
+  background: var(--panel-2);
+  cursor: pointer;
+  transition: background .15s ease, transform .12s ease, border-color .15s ease;
+}
+.party-round .icon { width: 18px; height: 18px; }
+.party-round:hover:not(:disabled) { background: var(--panel-3); border-color: var(--line-strong); }
+.party-round:active:not(:disabled) { transform: scale(.94); }
+.party-round:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 2px; }
+.party-round:disabled { opacity: .45; cursor: default; }
+.party-round.is-off { color: #fff; background: #e5484d; border-color: transparent; }
+.party-round.is-off:hover:not(:disabled) { background: #f05a5f; }
+.party-round.is-answer { color: #0d2a14; background: #5fd38a; border-color: transparent; }
+.party-round.is-answer:hover:not(:disabled) { background: #74e09b; }
+.party-round.is-decline { color: #fff; background: #e5484d; border-color: transparent; }
+.party-round.is-decline:hover:not(:disabled) { background: #f05a5f; }
+
+/* ---- an incoming call */
+.party-invite { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; }
+.party-invite-head { border-radius: 12px; animation: party-calling 1.6s ease-out infinite; }
+.party-invite-head .avatar { border-radius: 12px; }
+@keyframes party-calling { 0% { box-shadow: 0 0 0 0 rgba(95, 211, 138, .55); } 80%, 100% { box-shadow: 0 0 0 12px rgba(95, 211, 138, 0); } }
+.party-invite-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.party-invite-text strong { color: var(--heading); font-size: 14px; }
+.party-invite-text small { color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.party-invite-actions { display: flex; gap: 8px; }
+
+/* Light theme: darker reds so warnings stay readable on the bright glass. */
+[data-theme="light"] .party-note.is-problem,
+[data-theme="light"] .party-member.is-muted small { color: #b42318; }
+
+@media (prefers-reduced-motion: reduce) {
+  .party-call, .party-invite, .party-live, .party-invite-head, .party-member.is-ringing .party-member-head { animation: none; }
+}

@@ -33,6 +33,11 @@ pub struct Social {
 
 impl Social {
     async fn token(&self, http: &reqwest::Client, server: &str, account: &Account) -> Result<String> {
+        // Debug builds only: a local test server with a controlled test token (never in a release build).
+        #[cfg(debug_assertions)]
+        if let (Ok(_), Ok(test_token)) = (std::env::var("ORBIT_SOCIAL_SERVER"), std::env::var("ORBIT_SOCIAL_TOKEN")) {
+            return Ok(test_token);
+        }
         let mut token = self.token.lock().await;
         if let Some((uuid, for_server, value)) = token.as_ref() {
             if uuid == &account.uuid && for_server == server {
@@ -46,18 +51,39 @@ impl Social {
 
     /// POST `path` as `account`; signs in again once when the server says the token expired.
     pub async fn call(&self, http: &reqwest::Client, account: &Account, path: &str, body: Option<String>) -> Result<Value> {
+        self.call_at(http, account, None, path, body).await
+    }
+
+    /// Like [`Social::call`], but to `target` (Party Chat's own server), signed in with the friends
+    /// server's token: the Party Chat server checks that token with the friends server.
+    pub async fn call_at(
+        &self,
+        http: &reqwest::Client,
+        account: &Account,
+        target: Option<&str>,
+        path: &str,
+        body: Option<String>,
+    ) -> Result<Value> {
+        #[cfg(debug_assertions)]
+        let test_server = std::env::var("ORBIT_SOCIAL_SERVER").ok();
+        #[cfg(debug_assertions)]
+        let server = test_server.as_deref().unwrap_or(SERVER);
+        #[cfg(not(debug_assertions))]
         let server = SERVER;
         for attempt in 0..2 {
             let token = self.token(http, server, account).await?;
             let mut request = http
-                .post(format!("{server}{path}"))
+                .post(format!("{}{path}", target.unwrap_or(server)))
                 .timeout(Duration::from_secs(10))
                 .bearer_auth(&token)
                 .header("Content-Type", "text/plain; charset=utf-8");
             if let Some(body) = &body {
                 request = request.body(body.clone());
             }
-            let response = request.send().await.map_err(|_| unreachable_server())?;
+            let response = request.send().await.map_err(|_| match target {
+                Some(_) => LauncherError::msg("Can't reach Party Chat right now."),
+                None => unreachable_server(),
+            })?;
             let status = response.status();
             if status.as_u16() == 401 && attempt == 0 {
                 *self.token.lock().await = None;

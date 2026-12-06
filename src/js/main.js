@@ -11,6 +11,7 @@ import {
 import { mountAccountMenu } from './components/account-menu.js';
 import { mountStartupStatus } from './components/startup-status.js';
 import { startFriends, totalUnread } from './friends.js';
+import { startParty } from './party.js';
 import { initDrop } from './drop.js';
 import { currentRoute, navigate, onNavigate, route, startRouter } from './router.js';
 import { appendConsole, store } from './store.js';
@@ -372,6 +373,7 @@ async function boot() {
     startUpdateCheck();
     startOrbitClientUpdates();
     startFriends();
+    startParty();
   } finally {
     clearTimeout(fallback);
   }

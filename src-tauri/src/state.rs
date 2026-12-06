@@ -40,6 +40,8 @@ pub struct AppState {
     pub presence: crate::core::discord::Presence,
     /// Friends through Orbit Client's server: where it is, and the sign-in.
     pub social: crate::core::social::Social,
+    /// Party Chat's voice link while in a call (see `core::party`).
+    pub party_voice: crate::core::party::PartyVoice,
     /// Instance folders renamed at start-up, `(old id, new id)`, for the UI to carry its
     /// per-instance preferences over (taken once by `instance_take_renames`).
     pub renamed_folders: std::sync::Mutex<Vec<(String, String)>>,
@@ -80,6 +82,7 @@ impl AppState {
             next_session: std::sync::atomic::AtomicU64::new(1),
             presence,
             social: Default::default(),
+            party_voice: Default::default(),
             renamed_folders: std::sync::Mutex::new(renamed_folders),
         })
     }

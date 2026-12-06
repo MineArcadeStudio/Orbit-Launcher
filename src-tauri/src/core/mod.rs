@@ -30,6 +30,7 @@ pub mod launch;
 pub mod minecraft;
 pub mod modpack;
 pub mod options_sync;
+pub mod party;
 pub mod paths;
 pub mod report;
 pub mod path_security;

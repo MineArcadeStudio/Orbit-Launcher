@@ -58,6 +58,23 @@ export const social = {
   message: (to, text) => invoke('social_message', { to, text }),
 };
 
+/**
+ * Party Chat (beta): voice calls with friends on any server. poll ->
+ * { party: { id, members: [{ uuid, name, slot, connected }], ringing: [{ uuid, name }] } | null,
+ *   voice: { host, port, slot, key } | null, invites: [{ party, from: { uuid, name }, members, expiresIn }] }
+ */
+export const party = {
+  poll: () => invoke('party_poll'),
+  call: (to) => invoke('party_call', { to }),
+  accept: (party) => invoke('party_accept', { party }),
+  decline: (party) => invoke('party_decline', { party }),
+  leave: () => invoke('party_leave'),
+  launcherAudio: () => invoke('party_launcher_audio'),
+  voiceStart: ({ host, port, slot, key }) => invoke('party_voice_start', { host, port, slot, key }),
+  voiceStop: () => invoke('party_voice_stop'),
+  voiceSend: (seq, data) => invoke('party_voice_send', { seq, data }),
+};
+
 export const instances = {
   list: () => invoke('instance_list'),
   get: (id) => invoke('instance_get', { id }),

@@ -4,6 +4,7 @@
 import * as api from '../api.js';
 import { playOrbitClient } from '../actions.js';
 import { friendAction, friendName, friendStatus, joinable, refreshFriends, setFast, setOpenChat } from '../friends.js';
+import { callFriend, inCall, partySupported, ringing } from '../party.js';
 import { store, activeAccount, prefs } from '../store.js';
 import { confirmDialog, emptyState, html, icon, playerHead, setHtml } from '../ui.js';
 
@@ -153,6 +154,11 @@ export function render(root, _params, query) {
             <h2 class="truncate">${friendName(friend)}</h2>
             <small class="truncate ${friend.online ? (joinable(friend) ? 'is-join' : 'is-online') : 'muted'}">${friendStatus(friend)}</small>
           </div>
+          ${partySupported() && (inCall(friend.uuid)
+            ? html`<button class="btn btn-sm btn-outline" disabled>${icon('phone', 'icon-sm')} In call</button>`
+            : ringing(friend.uuid)
+              ? html`<button class="btn btn-sm btn-outline" disabled>${icon('phone', 'icon-sm')} Ringing</button>`
+              : html`<button class="btn btn-sm btn-primary" data-call title="Party Chat (beta): talk on any server">${icon('phone', 'icon-sm')} ${store.state.party?.party ? 'Invite to call' : 'Call'}</button>`)}
           ${joinable(friend) && html`<button class="btn btn-sm btn-primary" data-join title="Launch Orbit Client into ${friend.server}">${icon('play', 'icon-sm')} Join</button>`}
           <button class="btn btn-sm btn-outline" data-remove>Remove</button>
           <button class="btn btn-sm btn-danger" data-block>Block</button>
@@ -182,7 +188,8 @@ export function render(root, _params, query) {
   let chatKey = '';
   const drawChatIfChanged = () => {
     const friend = store.state.social.friends.find((f) => f.uuid === selected);
-    const key = JSON.stringify([tab, selected, friend, (store.state.chats.get(selected) ?? []).length, (store.state.chats.get(selected) ?? []).at(-1)?.id]);
+    const call = selected ? [inCall(selected), ringing(selected), !!store.state.party?.party] : null;
+    const key = JSON.stringify([tab, selected, friend, (store.state.chats.get(selected) ?? []).length, (store.state.chats.get(selected) ?? []).at(-1)?.id, call]);
     if (key === chatKey) return;
     chatKey = key;
     drawChat();
@@ -218,6 +225,7 @@ export function render(root, _params, query) {
     if ((uuid = uuidOf('data-cancel'))) return friendAction(() => api.social.remove(uuid), 'Request cancelled');
     if ((uuid = uuidOf('data-unblock'))) return friendAction(() => api.social.block(uuid, false), 'Unblocked');
     const friend = store.state.social.friends.find((f) => f.uuid === selected);
+    if (t.closest('[data-call]') && friend) return callFriend(friend);
     if (t.closest('[data-join]') && friend) return playOrbitClient({ type: 'multiplayer', address: friend.server });
     if (t.closest('[data-remove]') && friend) {
       const ok = await confirmDialog({ title: `Remove ${friendName(friend)}?`, message: 'You can add each other again later.', confirmLabel: 'Remove', danger: true });
@@ -262,7 +270,7 @@ export function render(root, _params, query) {
   setFast(true);
   refreshFriends();
   draw();
-  const off = store.on(['social', 'chats', 'unread', 'accounts'], draw);
+  const off = store.on(['social', 'chats', 'unread', 'accounts', 'party'], draw);
   return () => {
     off();
     setFast(false);
