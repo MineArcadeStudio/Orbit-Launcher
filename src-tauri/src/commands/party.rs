@@ -26,13 +26,19 @@ fn party_server() -> String {
     PARTY_SERVER.to_string()
 }
 
+/// Every request says it comes from the launcher, so the server knows which of your apps has the call's audio.
 async fn call(state: &AppState, path: String) -> Result<Value> {
+    call_with(state, path, None).await
+}
+
+async fn call_with(state: &AppState, path: String, body: Option<String>) -> Result<Value> {
     let account = active_account(state).await?;
-    state.social.call_at(&state.http, &account, Some(&party_server()), &path, None).await
+    let path = format!("{path}{}device=launcher", if path.contains('?') { '&' } else { '?' });
+    state.social.call_at(&state.http, &account, Some(&party_server()), &path, body).await
 }
 
 /// `{ party: { id, members: [{ uuid, name, slot, connected }], ringing: [{ uuid, name }] } | null,
-///    voice: { host, port, slot, key } | null, invites: [{ party, from: { uuid, name }, members, expiresIn }] }`
+///    voice: { host, port, slot, key, device } | null, groups: { id: newest message id }, invites: [{ party, from: { uuid, name }, members, expiresIn }] }`
 #[tauri::command]
 pub async fn party_poll(state: State<'_, AppState>) -> Result<Value> {
     call(&state, "/party/poll".into()).await
@@ -58,6 +64,37 @@ pub async fn party_decline(state: State<'_, AppState>, party: String) -> Result<
 pub async fn party_leave(state: State<'_, AppState>) -> Result<Value> {
     state.party_voice.stop().await;
     call(&state, "/party/leave".into()).await
+}
+
+/// Moves your side of the call to the launcher or the game (`to` = "launcher" | "game").
+#[tauri::command]
+pub async fn party_move(state: State<'_, AppState>, to: String) -> Result<Value> {
+    if to != "launcher" && to != "game" {
+        return Err(LauncherError::msg("Bad device"));
+    }
+    if to == "game" {
+        state.party_voice.stop().await;
+    }
+    call(&state, format!("/party/move?to={to}")).await
+}
+
+/// Groups and GIFs on Party Chat's server: `path` like "/groups/send?group=..." and an optional JSON body.
+/// Only those two parts of the server can be reached this way.
+#[tauri::command]
+pub async fn party_api(state: State<'_, AppState>, path: String, body: Option<Value>) -> Result<Value> {
+    let allowed = (path.starts_with("/groups/") || path.starts_with("/gifs/"))
+        && path.len() < 2048
+        && path.chars().all(|c| c.is_ascii_alphanumeric() || "/?&=%-_.,+".contains(c));
+    if !allowed {
+        return Err(LauncherError::msg("Bad Party Chat request"));
+    }
+    call_with(&state, path, body.map(|b| b.to_string())).await
+}
+
+/// Whether a game with Orbit Client is running, so the call dock can offer to move the call there.
+#[tauri::command]
+pub async fn party_game_running(state: State<'_, AppState>) -> Result<bool> {
+    Ok(!party_launcher_audio(state).await?)
 }
 
 /// Whether the launcher should do the call's audio: not while a game with Orbit Client runs, since the game

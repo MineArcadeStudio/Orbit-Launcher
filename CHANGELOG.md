@@ -4,6 +4,25 @@ What changed in each Orbit Launcher release. The release build copies the sectio
 version onto the GitHub release page (and the Discord announcement), so write it for players:
 what they will notice, then what was fixed. A release without a section here does not build.
 
+## v0.6.11-beta.2
+
+**Beta: groups, GIFs, a ringtone, and calls that stay with you when you start a game.**
+
+- **Calls stay in the launcher when you start a game.** Before, starting Minecraft cut you off until the game
+  loaded. Now the call keeps going in the launcher. Once the game is up you can move it there: press the
+  answer key (Y) in game, use Move call here in the Friends screen, or use Move to Minecraft on the call
+  card. Move here brings it back to the launcher, and if you close the game with the call, it comes back
+  to the launcher by itself.
+- **Groups** (Friends > Groups): put up to 8 friends in a group to text together and call everyone at
+  once. Anyone in a group can add their friends or rename it. The person who made it can remove people,
+  and anyone can leave.
+- **GIFs in chats**: the GIF button next to Send lets you search for GIFs and send them to a friend or a
+  group. Only family-friendly (G-rated) GIFs are shown, and they play in Orbit Client's chat too.
+- **Ringtone**: incoming calls now ring until you answer or decline. If a game with Orbit Client is open,
+  the game rings instead.
+- Fixed: in-game calls are now voice activated by default, like the launcher, so friends hear you without
+  holding a key. You can switch back to Push to Talk in the Party Chat mod's settings.
+
 ## v0.6.11-beta.1
 
 **Beta: Party Chat, voice calls with your Orbit friends on any server.**

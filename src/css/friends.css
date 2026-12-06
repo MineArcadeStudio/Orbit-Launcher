@@ -18,7 +18,7 @@
 }
 
 .friends-tabs { display: flex; flex-wrap: nowrap; }
-.friends-tabs button { flex: 1; white-space: nowrap; }
+.friends-tabs button { flex: 1 1 auto; min-width: 0; padding-inline: 9px; white-space: nowrap; }
 
 .friends-add { display: flex; gap: 8px; }
 .friends-add .input { flex: 1; min-width: 0; }
@@ -160,3 +160,109 @@ button.friend-row:hover { background: rgba(255, 255, 255, 0.05); }
 }
 
 .nav-tab .nav-badge:empty { display: none; }
+
+/* ---- Groups (Party Chat beta) */
+.friends-new-group { margin: 0 6px 6px; justify-content: center; }
+.friends-add[hidden] { display: none; }
+
+.group-heads { display: flex; flex: none; width: 34px; }
+.group-heads > .avatar { border: 2px solid var(--shell); border-radius: 6px; }
+.group-heads > .avatar + .avatar { margin-left: -10px; margin-top: 10px; }
+.group-heads.is-big { width: 54px; }
+.group-heads.is-big > .avatar + .avatar { margin-left: -12px; margin-top: 0; }
+
+.group-note {
+  align-self: center;
+  max-width: 80%;
+  padding: 2px 10px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.bubble-name { margin-bottom: 1px; color: var(--primary); font-size: 11px; font-weight: 700; }
+
+.group-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  margin-top: 6px;
+  overflow-y: auto;
+}
+.group-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.group-pick-row:hover { background: rgba(255, 255, 255, 0.05); }
+.group-pick-row input { accent-color: var(--primary); }
+.group-pick-row input:disabled + .friend-head,
+.group-pick-row input:disabled ~ span { opacity: .45; }
+
+/* ---- GIFs in chats */
+.friends-gif { font-weight: 800; letter-spacing: .04em; }
+
+.chat-gif { display: block; margin: 2px 0; }
+.chat-gif img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+.chat-gif-wait,
+.chat-gif-gone {
+  display: inline-grid;
+  place-items: center;
+  width: 120px;
+  height: 80px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+.chat-gif-gone { width: auto; height: auto; padding: 4px 8px; font-weight: 500; }
+
+.gif-picker {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  height: 400px;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--container-bg, var(--glass-material));
+  border: var(--container-border, 1px solid var(--line-strong));
+  box-shadow: var(--container-shadow, var(--glass-shadow)), 0 24px 70px rgba(6, 21, 16, .28);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  animation: party-in .22s cubic-bezier(.2, .9, .3, 1.15) both;
+}
+.gif-picker-search { position: relative; display: flex; align-items: center; }
+.gif-picker-search .icon { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
+.gif-picker-search .input { width: 100%; padding-left: 32px; }
+.gif-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  columns: 2;
+  column-gap: 6px;
+}
+.gif-cell {
+  display: block;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  break-inside: avoid;
+}
+.gif-cell img { display: block; width: 100%; height: auto; }
+.gif-cell:hover, .gif-cell:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.gif-note { padding: 24px 8px; color: var(--muted); font-size: 12px; text-align: center; column-span: all; }
+.gif-picker-foot { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); padding: 0 4px; }

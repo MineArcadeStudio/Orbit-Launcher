@@ -23,7 +23,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost https://cdn.modrinth.com https://media.forgecdn.net https://www.curseforge.com https://textures.minecraft.net https://mc-heads.net https://github.com https://raw.githubusercontent.com https://user-images.githubusercontent.com https://release-assets.githubusercontent.com https://github-production-user-asset-6210df.s3.amazonaws.com data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://textures.minecraft.net https://api.github.com; font-src 'self' data:",
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost https://cdn.modrinth.com https://media.forgecdn.net https://www.curseforge.com https://textures.minecraft.net https://mc-heads.net https://github.com https://raw.githubusercontent.com https://user-images.githubusercontent.com https://release-assets.githubusercontent.com https://github-production-user-asset-6210df.s3.amazonaws.com https://media.giphy.com https://media0.giphy.com https://media1.giphy.com https://media2.giphy.com https://media3.giphy.com https://media4.giphy.com data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://textures.minecraft.net https://api.github.com; font-src 'self' data:",
       "assetProtocol": {
         "enable": true
       },

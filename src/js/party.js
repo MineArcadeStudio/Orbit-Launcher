@@ -5,8 +5,10 @@
 // WebCodecs and each frame handed to Rust to seal and send; frames from the party come back as
 // `party-voice` events, are decoded with WebCodecs and played with Web Audio.
 //
-// The same account in Orbit Client is in the same call: while a game with Orbit Client runs, the game
-// does the audio and the launcher stays quiet. Windows only for now.
+// The same account in Orbit Client is in the same call, but only one of the two does the audio: the server says
+// which (voice.device). A call started here stays here when you launch a game; the game offers to take it, and
+// the dock can move it either way. If the game with the call closes, the call comes back here by itself.
+// Windows only for now.
 import * as api from './api.js';
 import { friendName } from './friends.js';
 import { store, activeAccount } from './store.js';
@@ -29,14 +31,13 @@ const isMe = (uuid) => {
   return !!mine && !!uuid && mine.replace(/-/g, '').toLowerCase() === uuid.replace(/-/g, '').toLowerCase();
 };
 
-const blank = () => ({ party: null, invites: [], voice: null, gameHasCall: false, problem: '' });
+const blank = () => ({ party: null, invites: [], voice: null, gameHasCall: false, gameRunning: false, groups: {}, problem: '', moving: false });
 store.state.party = blank();
 
 let timer = null;
 let polling = false;
 let account = null;
 let voiceKey = '';
-let seenInvites = new Set();
 /** When this call started, for the dock's timer. */
 let callStarted = 0;
 /** Which invite's Answer/Decline is waiting on the server, so the buttons show it. */
@@ -68,8 +69,8 @@ async function poll() {
   if (!me) return schedule(IDLE_MS);
   polling = true;
   try {
-    const [state, launcherAudio] = await Promise.all([api.party.poll(), api.party.launcherAudio()]);
-    if (account === me) await apply(state, launcherAudio);
+    const [state, gameRunning] = await Promise.all([api.party.poll(), api.party.gameRunning()]);
+    if (account === me) await apply(state, gameRunning);
   } catch {
     // Keep the last state; the dock shows nothing new until the server answers again.
   } finally {
@@ -79,20 +80,19 @@ async function poll() {
   }
 }
 
-async function apply(state, launcherAudio) {
+async function apply(state, gameRunning) {
   const before = store.state.party;
   const invites = state.invites ?? [];
-  for (const invite of invites) {
-    if (seenInvites.has(invite.party)) continue;
-    seenInvites.add(invite.party);
-    ring();
-  }
-  seenInvites = new Set(invites.map((i) => i.party));
+  // The ringtone plays while a call is waiting; a game with Orbit Client rings in the game instead.
+  ringtone(invites.length > 0 && !gameRunning);
   if (before.party && !state.party) toast('The call ended', { kind: 'info', id: 'party-ended' });
   if (state.party?.id !== before.party?.id) callStarted = state.party ? Date.now() : 0;
 
-  // Voice: the launcher does the audio unless a game with Orbit Client has the call.
-  const key = state.voice && launcherAudio ? JSON.stringify(state.voice) : '';
+  // Voice: the launcher does the audio when the server says the launcher has your side of the call. A server from
+  // before devices sends none: then the launcher only steps aside for a running game, as it used to.
+  const holder = state.voice?.device ?? 'legacy';
+  const here = !!state.voice && (holder === 'launcher' || (holder === 'legacy' && !gameRunning));
+  const key = here ? JSON.stringify({ ...state.voice, device: undefined }) : '';
   let problem = before.problem;
   if (key !== voiceKey) {
     voiceKey = key;
@@ -107,7 +107,10 @@ async function apply(state, launcherAudio) {
       }
     }
   }
-  store.set('party', { party: state.party, invites, voice: state.voice, gameHasCall: !!state.voice && !launcherAudio, problem });
+  store.set('party', {
+    party: state.party, invites, voice: state.voice, gameHasCall: !!state.voice && !here, gameRunning, groups: state.groups ?? {}, problem,
+    moving: before.moving,
+  });
 }
 
 // ---------------------------------------------------------------- actions
@@ -116,7 +119,7 @@ async function act(run, success) {
   try {
     const state = await run();
     if (success) toast(success, { kind: 'success' });
-    if (state) await apply(state, await api.party.launcherAudio());
+    if (state) await apply(state, await api.party.gameRunning());
     refreshParty();
     return true;
   } catch (error) {
@@ -142,6 +145,16 @@ export async function decline(invite) {
   drawDock();
 }
 export const leaveCall = () => act(() => api.party.leave(), 'You left the call');
+
+/** Moves your side of the call to the game ("game") or back here ("launcher"). */
+export async function moveCall(to) {
+  store.set('party', { ...store.state.party, moving: true });
+  await act(() => api.party.move(to), to === 'game' ? 'Call moved to Minecraft' : 'Call moved to the launcher');
+  store.set('party', { ...store.state.party, moving: false });
+}
+
+/** Calls everyone in a group at once (or adds them to the call you're in). */
+export const callGroup = (group) => act(() => api.groups.call(group.id), `Calling ${group.name}...`);
 
 export const inCall = (uuid) => !!store.state.party.party?.members.some((m) => m.uuid === uuid);
 export const ringing = (uuid) => !!store.state.party.party?.ringing.some((m) => m.uuid === uuid);
@@ -315,8 +328,27 @@ export function talking(member) {
   return !!speaker && now - speaker.lastHeard < SPEAKING_MS;
 }
 
-function ring() {
-  // A soft two-note chime, made here so it needs no sound file.
+let ringer = null;
+
+/** Starts or stops the looping ringtone. */
+function ringtone(on) {
+  if (!on) {
+    if (ringer && !ringer.paused) {
+      ringer.pause();
+      ringer.currentTime = 0;
+    }
+    return;
+  }
+  if (!ringer) {
+    ringer = new Audio('assets/sounds/ringtone.ogg');
+    ringer.loop = true;
+    ringer.volume = 0.7;
+  }
+  if (ringer.paused) ringer.play().catch(chime);
+}
+
+function chime() {
+  // If the ringtone can't play, a soft two-note chime made here.
   try {
     const ctx = new AudioContext();
     [0, 0.18].forEach((at, i) => {
@@ -353,6 +385,7 @@ function ensureDock() {
     if (t.matches('[data-party-mute]')) setMuted(!audio.muted);
     else if (t.matches('[data-party-deafen]')) setDeafened(!audio.deafened);
     else if (t.matches('[data-party-leave]')) leaveCall();
+    else if (t.matches('[data-party-move]')) moveCall(t.dataset.partyMove);
     else if (t.matches('[data-party-answer]') && invite) answer(invite);
     else if (t.matches('[data-party-decline]') && invite) decline(invite);
   });
@@ -419,7 +452,7 @@ function memberTile(member, me) {
 function drawDock() {
   const dock = $('#party-dock');
   if (!dock) return;
-  const { party, invites, gameHasCall, problem } = store.state.party;
+  const { party, invites, gameHasCall, gameRunning, problem, moving } = store.state.party;
   const show = !!party || invites.length > 0;
   dock.hidden = !show;
   if (!show) return setHtml(dock, '');
@@ -445,8 +478,15 @@ function drawDock() {
               </span>`)}
           </div>
           ${gameHasCall
-            ? html`<p class="party-note">${icon('gamepad', 'icon-sm')} Your game has the call. Talk in Orbit Client.</p>`
-            : html`<div class="party-meter" title="Your microphone"><i data-party-level></i></div>`}
+            ? html`<div class="party-where">
+                <p class="party-note">${icon('gamepad', 'icon-sm')} Your call is in Minecraft.</p>
+                <button class="btn btn-sm btn-outline" data-party-move="launcher" ${moving ? 'disabled' : ''}>Move here</button>
+              </div>`
+            : html`<div class="party-meter" title="Your microphone"><i data-party-level></i></div>
+              ${gameRunning && html`<div class="party-where">
+                <p class="party-note">${icon('gamepad', 'icon-sm')} Minecraft is open.</p>
+                <button class="btn btn-sm btn-primary" data-party-move="game" ${moving ? 'disabled' : ''}>Move to Minecraft</button>
+              </div>`}`}
           ${problem && html`<p class="party-note is-problem">${icon('alert', 'icon-sm')} ${problem}</p>`}
           <div class="party-actions">
             <button class="party-round ${audio.muted ? 'is-off' : ''}" data-party-mute ${gameHasCall ? 'disabled' : ''} aria-pressed="${audio.muted}" title="${audio.muted ? 'Unmute' : 'Mute'}" aria-label="${audio.muted ? 'Unmute' : 'Mute'}">${icon(audio.muted ? 'mic-off' : 'mic')}</button>

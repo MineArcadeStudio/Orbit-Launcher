@@ -63,6 +63,28 @@ export const social = {
  * { party: { id, members: [{ uuid, name, slot, connected }], ringing: [{ uuid, name }] } | null,
  *   voice: { host, port, slot, key } | null, invites: [{ party, from: { uuid, name }, members, expiresIn }] }
  */
+const partyApi = (path, body) => invoke('party_api', { path, body: body ?? null });
+const q = encodeURIComponent;
+
+/** Groups on Party Chat's server: texts and group calls. group = { id, name, owner, members: [{ uuid, name }], last } */
+export const groups = {
+  list: () => partyApi('/groups/list'),
+  create: (name, members) => partyApi(`/groups/create?name=${q(name)}&members=${members.map(q).join(',')}`),
+  add: (group, uuid) => partyApi(`/groups/add?group=${q(group)}&uuid=${q(uuid)}`),
+  remove: (group, uuid) => partyApi(`/groups/remove?group=${q(group)}&uuid=${q(uuid)}`),
+  rename: (group, name) => partyApi(`/groups/rename?group=${q(group)}&name=${q(name)}`),
+  messages: (group, after) => partyApi(`/groups/messages?group=${q(group)}&after=${after}`),
+  send: (group, text) => partyApi(`/groups/send?group=${q(group)}`, { text }),
+  call: (group) => partyApi(`/groups/call?group=${q(group)}`),
+};
+
+/** Family-friendly GIFs (GIPHY, rated G) through Party Chat's server. gif = { id, title, url, w, h, still, small } */
+export const gifs = {
+  search: (text, offset = 0) => partyApi(`/gifs/search?q=${q(text)}&offset=${offset}`),
+  trending: (offset = 0) => partyApi(`/gifs/trending?offset=${offset}`),
+  get: (ids) => partyApi(`/gifs/get?ids=${ids.map(q).join(',')}`),
+};
+
 export const party = {
   poll: () => invoke('party_poll'),
   call: (to) => invoke('party_call', { to }),
@@ -70,6 +92,8 @@ export const party = {
   decline: (party) => invoke('party_decline', { party }),
   leave: () => invoke('party_leave'),
   launcherAudio: () => invoke('party_launcher_audio'),
+  gameRunning: () => invoke('party_game_running'),
+  move: (to) => invoke('party_move', { to }),
   voiceStart: ({ host, port, slot, key }) => invoke('party_voice_start', { host, port, slot, key }),
   voiceStop: () => invoke('party_voice_stop'),
   voiceSend: (seq, data) => invoke('party_voice_send', { seq, data }),

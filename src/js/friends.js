@@ -146,7 +146,7 @@ function apply(me, result) {
     if (!mine && notify && !quiet && other !== openChat) {
       unread.set(other, (unread.get(other) ?? 0) + 1);
       toast(names.get(other) ?? 'A friend', {
-        description: message.text,
+        description: message.text.replace(/\[gif:[A-Za-z0-9]{1,40}\]/g, 'GIF').trim(),
         actions: [{ label: 'Reply', onClick: () => (location.hash = `#/friends?chat=${other}`) }],
       });
     }

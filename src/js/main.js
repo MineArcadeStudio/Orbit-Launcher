@@ -12,6 +12,7 @@ import { mountAccountMenu } from './components/account-menu.js';
 import { mountStartupStatus } from './components/startup-status.js';
 import { startFriends, totalUnread } from './friends.js';
 import { startParty } from './party.js';
+import { startGroups, totalGroupUnread } from './groups.js';
 import { initDrop } from './drop.js';
 import { currentRoute, navigate, onNavigate, route, startRouter } from './router.js';
 import { appendConsole, store } from './store.js';
@@ -82,10 +83,10 @@ function mountNav() {
   // Unread messages and friend requests, on the Friends tab.
   const badge = $('#friends-badge');
   const count = () => {
-    const n = totalUnread() + store.state.social.incoming.length;
+    const n = totalUnread() + totalGroupUnread() + store.state.social.incoming.length;
     badge.textContent = n ? (n > 9 ? '9+' : String(n)) : '';
   };
-  store.on(['social', 'unread'], count);
+  store.on(['social', 'unread', 'groups', 'groupChats'], count);
   count();
 }
 
@@ -374,6 +375,7 @@ async function boot() {
     startOrbitClientUpdates();
     startFriends();
     startParty();
+    startGroups();
   } finally {
     clearTimeout(fallback);
   }

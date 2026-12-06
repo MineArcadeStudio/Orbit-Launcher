@@ -155,3 +155,8 @@
 @media (prefers-reduced-motion: reduce) {
   .party-call, .party-invite, .party-live, .party-invite-head, .party-member.is-ringing .party-member-head { animation: none; }
 }
+
+/* Where the call's audio is: here or in Minecraft, with the button that moves it. */
+.party-where { display: flex; align-items: center; gap: 8px; }
+.party-where .party-note { flex: 1; min-width: 0; }
+.party-where .btn { flex: none; }
