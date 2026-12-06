@@ -4,6 +4,26 @@ What changed in each Orbit Launcher release. The release build copies the sectio
 version onto the GitHub release page (and the Discord announcement), so write it for players:
 what they will notice, then what was fixed. A release without a section here does not build.
 
+## v0.6.10
+
+**Become a beta tester, send your logs in one click, and instance folders with real names.**
+
+- **Be a beta tester** (Settings > Beta & help): get new features early, like Party Chat voice calls, in
+  beta builds of Orbit Launcher and Orbit Client. Betas can have bugs. Turn it off any time to go back to
+  the stable release.
+- **Get logs**: when something goes wrong, one click saves a zip to your Downloads with the launcher's logs
+  and the game's logs and crash reports, ready to drag into your report on Discord. Passwords and sign-in
+  tokens are taken out first. It's in Settings > Beta & help, in each instance's menu, and on the message
+  you see when the game crashes.
+- **Instance folders are named after the instance**: `Fabulously-Optimized` instead of `2ea0356805`. Your
+  existing instances are renamed once when the launcher starts (an instance whose game is running keeps
+  its folder until next time), and renaming an instance renames its folder too.
+- **Game settings sync**: one set of Minecraft settings (video, sound, controls, key bindings and more) for
+  every instance, like the Modrinth App. Turn it on in Settings > Game settings.
+- **Advent calendar**: doors open on the right day wherever you live. A door that's already open somewhere
+  else in the world says so, and so does one that's on its last chance.
+- Security updates for the parts the launcher is built on.
+
 ## v0.6.9
 
 **CurseForge modpacks install even when some of their mods can't be downloaded.**

@@ -59,9 +59,14 @@ pub struct Settings {
     /// One set of game settings (options.txt) for every instance (see `options_sync`).
     #[serde(default)]
     pub sync_game_options: bool,
-    /// Beta tester: launcher updates and Orbit Client builds also come from the beta repos.
-    #[serde(default)]
+    /// Beta tester: launcher updates and Orbit Client builds also come from the beta repos. On by
+    /// default in a beta build (installed straight from the beta repo), off in a stable one.
+    #[serde(default = "default_beta_tester")]
     pub beta_tester: bool,
+}
+
+fn default_beta_tester() -> bool {
+    !env!("CARGO_PKG_VERSION_PRE").is_empty()
 }
 
 fn default_true() -> bool {
@@ -107,7 +112,7 @@ impl Default for Settings {
             auto_fps: true,
             fast_gpu: true,
             sync_game_options: false,
-            beta_tester: false,
+            beta_tester: default_beta_tester(),
         }
     }
 }
