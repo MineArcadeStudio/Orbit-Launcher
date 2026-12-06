@@ -7,6 +7,35 @@ use crate::core::config::Settings;
 use crate::error::Result;
 use crate::state::AppState;
 
+/// Game settings sync: how many settings are shared for 1.13+ and for 1.8-1.12, and which instance they
+/// last came from.
+#[tauri::command]
+pub async fn options_sync_status(state: State<'_, AppState>) -> Result<Vec<crate::core::options_sync::PoolStatus>> {
+    Ok(crate::core::options_sync::status(&state.paths))
+}
+
+/// Game settings sync: make one instance's settings the shared ones (replacing what was shared for its
+/// kind of version). Fails when the instance has no settings yet (never started).
+#[tauri::command]
+pub async fn options_sync_seed(state: State<'_, AppState>, id: String) -> Result<()> {
+    let instance = state.instances.read().await.get(&id)?.clone();
+    let game_dir = crate::core::instance::game_dir(&state.paths, &instance);
+    match crate::core::options_sync::seed_from(&state.paths, &game_dir, &instance.game_version, &instance.name) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(crate::error::LauncherError::msg(format!(
+            "{} has no game settings yet. Play it once first, or pick another instance.",
+            instance.name
+        ))),
+        Err(error) => Err(crate::error::LauncherError::msg(format!("Couldn't save the shared settings: {error}"))),
+    }
+}
+
+/// Game settings sync: forget the shared settings (every instance keeps its own).
+#[tauri::command]
+pub async fn options_sync_clear(state: State<'_, AppState>) -> Result<()> {
+    crate::core::options_sync::clear(&state.paths).map_err(|e| crate::error::LauncherError::msg(format!("Couldn't clear the shared settings: {e}")))
+}
+
 #[tauri::command]
 pub async fn settings_get(state: State<'_, AppState>) -> Result<Settings> {
     Ok(state.settings.read().await.clone())

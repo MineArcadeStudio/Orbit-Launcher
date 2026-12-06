@@ -187,6 +187,19 @@ impl AppState {
                             state.presence.game_stopped(&exit.instance_id);
                         }
                     }
+                    // Game settings sync: what the player changed in this game becomes the shared settings.
+                    // Not while another copy of the instance still runs (that one will close later).
+                    if state.settings.read().await.sync_game_options && !state.is_running(&exit.instance_id).await {
+                        let instance = state.instances.read().await.get(&exit.instance_id).ok().cloned();
+                        if let Some(instance) = instance.filter(|i| i.settings.sync_options) {
+                            let game_dir = crate::core::instance::game_dir(&state.paths, &instance);
+                            if let Err(error) =
+                                crate::core::options_sync::collect(&state.paths, &game_dir, &instance.game_version, &instance.name)
+                            {
+                                log::warn!("settings sync: couldn't save {}'s settings: {error}", instance.id);
+                            }
+                        }
+                    }
                     {
                         let mut store = state.instances.write().await;
                         if let Ok(instance) = store.get_mut(&exit.instance_id) {

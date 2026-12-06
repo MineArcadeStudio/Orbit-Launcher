@@ -171,6 +171,9 @@ pub fn run() {
             // ---- system ----------------------------------------------------
             commands::system::settings_get,
             commands::system::settings_save,
+            commands::system::options_sync_status,
+            commands::system::options_sync_seed,
+            commands::system::options_sync_clear,
             commands::system::app_info,
             commands::system::system_reveal,
             commands::system::system_open_url,

@@ -39,6 +39,16 @@ pub async fn launch_instance(
         crate::commands::performance::prepare_launch(&app, &state, &id).await;
     }
     let mut instance = state.instances.read().await.get(&id)?.clone();
+    // Game settings sync: the shared settings go in before the game reads them (not into a copy that's
+    // already running, which would overwrite them when it closes anyway).
+    if !state.is_running(&id).await && state.settings.read().await.sync_game_options && instance.settings.sync_options {
+        let game_dir = crate::core::instance::game_dir(&state.paths, &instance);
+        match crate::core::options_sync::apply(&state.paths, &game_dir, &instance.game_version) {
+            Ok(Some(count)) => log::info!("settings sync: {count} shared settings into {id}"),
+            Ok(None) => {}
+            Err(error) => log::warn!("settings sync: couldn't write {id}'s options.txt: {error}"),
+        }
+    }
     if let Some(quick_play) = quick_play {
         instance.settings.quick_play = quick_play;
     }

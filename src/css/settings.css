@@ -254,6 +254,25 @@
   cursor: pointer;
 }
 
+/* ---------- Game settings sync ---------- */
+
+.sync-pools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.sync-pool {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+.sync-pool small { color: var(--muted); font-size: 11.5px; }
+.sync-pool strong { font-size: 15px; }
+.sync-pool.is-set { border-color: var(--primary-line); background: var(--primary-soft); }
+.sync-pool.is-set strong { color: var(--primary); }
+.sync-from { max-width: 230px; }
+@media (max-width: 900px) { .sync-pools { grid-template-columns: 1fr; } }
+
 /* ---------- About ---------- */
 
 .about-tile {

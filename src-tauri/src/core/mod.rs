@@ -29,6 +29,7 @@ pub mod java;
 pub mod launch;
 pub mod minecraft;
 pub mod modpack;
+pub mod options_sync;
 pub mod paths;
 pub mod path_security;
 pub mod scan;

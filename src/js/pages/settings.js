@@ -5,7 +5,7 @@ import * as api from '../api.js';
 import { applyAccent, ACCENTS, currentAccent, refreshLauncherData, saveSettings } from '../actions.js';
 import { navigate } from '../router.js';
 import { store } from '../store.js';
-import { formatBytes, html, icon, openModal, setHtml, spinner, toast, toastError } from '../ui.js';
+import { confirmDialog, formatBytes, html, icon, openModal, relativeTime, setHtml, spinner, toast, toastError } from '../ui.js';
 import { checkForUpdates, installUpdate, relaunchApp } from '../updater.js';
 import { animateSurface, applyMotion, motionPreference } from '../motion.js';
 
@@ -16,6 +16,7 @@ const DEFAULT_SERVER = 'farms.minearcade.org';
 const PANELS = [
   { id: 'appearance', label: 'Appearance', icon: 'sun', help: 'Theme and display' },
   { id: 'general', label: 'General', icon: 'settings', help: 'Launcher behavior' },
+  { id: 'sync', label: 'Game settings', icon: 'refresh', help: 'Same settings everywhere' },
   { id: 'java', label: 'Java', icon: 'cpu', help: 'Runtime management' },
   { id: 'memory', label: 'Memory & JVM', icon: 'monitor', help: 'Default resources' },
   { id: 'storage', label: 'Storage', icon: 'folder', help: 'Files and cache' },
@@ -27,6 +28,10 @@ let runtimes = [];
 let installMajor = '21';
 let installing = false;
 let openDialog = null;
+/** Game settings sync: what's shared (from options_sync_status), loaded when the panel opens. */
+let syncStatus = null;
+let syncFrom = '';
+let syncBusy = false;
 
 /** Open Settings as an overlay over whatever screen is showing. */
 export function openSettings(initialPanel = 'general') {
@@ -182,6 +187,56 @@ function mount(root, initialPanel, close) {
             </div>
           </div>`,
       ),
+
+    sync: () => {
+      const on = Boolean(draft.syncGameOptions);
+      const pools = syncStatus ?? [];
+      const label = { modern: 'Minecraft 1.13 and newer', legacy: 'Minecraft 1.8 to 1.12' };
+      // Instances you can copy from: played ones first (they have settings), newest first.
+      const choices = [...store.state.instances]
+        .filter((i) => !/^[ab]\d/.test(i.gameVersion))
+        .sort((a, b) => (b.lastPlayed ?? '').localeCompare(a.lastPlayed ?? ''));
+      if (!choices.some((i) => i.id === syncFrom)) syncFrom = choices[0]?.id ?? '';
+      return section(
+        'refresh',
+        'Game settings',
+        'Your Minecraft settings in every instance, like the Modrinth App.',
+        html`
+          <div class="settings-rows">
+            <label class="settings-row switch-row">
+              <span class="grow"><b>Sync game settings between instances</b><small>Video, sound, controls and key bindings, chat, accessibility, language: change them in one instance and every other instance starts with them too. Resource packs stay per instance. 1.8 to 1.12 instances share their own set, since key bindings are saved differently there. You can leave an instance out in its own Settings.</small></span>
+              <input type="checkbox" data-sync-toggle ${on ? 'checked' : ''} ${syncBusy ? 'disabled' : ''}>
+              <span class="switch"></span>
+            </label>
+          </div>
+          <div class="sync-pools">
+            ${pools.map((p) => html`
+              <div class="sync-pool ${p.settings ? 'is-set' : ''}">
+                <small>${label[p.pool] ?? p.pool}</small>
+                ${p.settings
+                  ? html`<strong>${p.settings} settings shared</strong>
+                      <span class="small muted">Last from ${p.source?.instanceName ?? 'an instance'}${p.source?.gameVersion ? ` (${p.source.gameVersion})` : ''}${p.source?.updated ? `, ${relativeTime(p.source.updated)}` : ''}</span>`
+                  : html`<strong>Nothing shared yet</strong>
+                      <span class="small muted">${on ? 'Fills in the first time you close a game.' : 'Turn sync on, or copy from an instance below.'}</span>`}
+              </div>`)}
+          </div>
+          <div class="settings-rows" style="margin-top:14px">
+            <div class="settings-row">
+              <span class="grow"><b>Start from an instance’s settings</b><small>Make one instance’s current settings the shared ones. The others get them the next time they start.</small></span>
+              <select class="input sync-from" data-sync-from ${choices.length ? '' : 'disabled'}>
+                ${choices.length
+                  ? choices.map((i) => html`<option value="${i.id}" ${i.id === syncFrom ? 'selected' : ''}>${i.name} · ${i.gameVersion}</option>`)
+                  : html`<option>No instances yet</option>`}
+              </select>
+              <button class="btn btn-outline btn-sm" data-sync-seed ${syncBusy || !choices.length ? 'disabled' : ''}>${icon('copy', 'icon-sm')} Use these</button>
+            </div>
+            <div class="settings-row">
+              <span class="grow"><b>Forget shared settings</b><small>Every instance keeps the settings it has now; nothing is shared until a game closes again.</small></span>
+              <button class="btn btn-outline btn-sm" data-sync-clear ${syncBusy || !pools.some((p) => p.settings) ? 'disabled' : ''}>${icon('trash', 'icon-sm')} Forget</button>
+            </div>
+          </div>`,
+      );
+    },
 
     java: () =>
       section(
@@ -347,6 +402,29 @@ function mount(root, initialPanel, close) {
     draw();
   }
 
+  async function refreshSync() {
+    try {
+      syncStatus = await api.optionsSync.status();
+    } catch (error) {
+      toastError(error);
+    }
+    draw();
+  }
+
+  async function syncAction(run, success) {
+    syncBusy = true;
+    draw();
+    try {
+      await run();
+      if (success) toast(success, { kind: 'success' });
+    } catch (error) {
+      toastError(error);
+    } finally {
+      syncBusy = false;
+    }
+    await refreshSync();
+  }
+
   async function refreshJava() {
     try {
       runtimes = await api.java.list();
@@ -388,6 +466,13 @@ function mount(root, initialPanel, close) {
 
   root.addEventListener('change', (event) => {
     if (event.target.matches('[data-java-major]')) installMajor = event.target.value;
+    if (event.target.matches('[data-sync-from]')) syncFrom = event.target.value;
+    if (event.target.matches('[data-sync-toggle]')) {
+      // Saved at once, like the theme: the panel's other buttons act at once too.
+      draft.syncGameOptions = event.target.checked;
+      const on = draft.syncGameOptions;
+      syncAction(() => saveSettings({ ...store.state.settings, syncGameOptions: on }), on ? 'Game settings sync is on' : 'Game settings sync is off');
+    }
     if (event.target.matches('[data-custom-accent]')) draw();
   });
 
@@ -399,6 +484,7 @@ function mount(root, initialPanel, close) {
       if (panel === nav.dataset.panel) return;
       panel = nav.dataset.panel;
       if (panel === 'java') refreshJava();
+      if (panel === 'sync') refreshSync();
       draw();
       root.querySelector(`[data-panel="${CSS.escape(panel)}"]`)?.focus({ preventScroll: true });
       return void animateSurface(root.querySelector('.settings-pane'), { from: .85, offset: 4 });
@@ -422,6 +508,29 @@ function mount(root, initialPanel, close) {
       return draw();
     }
 
+    if (target.closest('[data-sync-seed]')) {
+      const instance = store.state.instances.find((i) => i.id === syncFrom);
+      if (!instance) return;
+      return void (async () => {
+        const ok = await confirmDialog({
+          title: `Use ${instance.name}’s settings everywhere?`,
+          message: `${instance.name}’s current game settings become the shared ones for ${/^1\.([0-9]|1[0-2])(\.|$)/.test(instance.gameVersion) ? 'Minecraft 1.8 to 1.12' : 'Minecraft 1.13 and newer'}. Other instances get them the next time they start.`,
+          confirmLabel: 'Use these settings',
+        });
+        if (ok) syncAction(() => api.optionsSync.seed(instance.id), `Now sharing ${instance.name}’s settings`);
+      })();
+    }
+    if (target.closest('[data-sync-clear]')) {
+      return void (async () => {
+        const ok = await confirmDialog({
+          title: 'Forget the shared settings?',
+          message: 'Instances keep the settings they have now. Nothing is shared again until you close a game (with sync on).',
+          confirmLabel: 'Forget',
+          danger: true,
+        });
+        if (ok) syncAction(() => api.optionsSync.clear(), 'Shared settings forgotten');
+      })();
+    }
     if (target.closest('[data-java-refresh]')) return refreshJava();
     if (target.closest('[data-java-install]')) return installJava();
     if (target.closest('[data-check-updates]')) return checkForUpdates();
@@ -447,6 +556,7 @@ function mount(root, initialPanel, close) {
 
   draw();
   if (panel === 'java') refreshJava();
+  if (panel === 'sync') refreshSync();
 
   return () => {
     disposed = true;

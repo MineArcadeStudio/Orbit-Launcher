@@ -56,6 +56,9 @@ pub struct Settings {
     /// Ask Windows to run the game on the high-performance graphics card (see `gpu`).
     #[serde(default = "default_true")]
     pub fast_gpu: bool,
+    /// One set of game settings (options.txt) for every instance (see `options_sync`).
+    #[serde(default)]
+    pub sync_game_options: bool,
 }
 
 fn default_true() -> bool {
@@ -100,6 +103,7 @@ impl Default for Settings {
             borderless_game: false,
             auto_fps: true,
             fast_gpu: true,
+            sync_game_options: false,
         }
     }
 }

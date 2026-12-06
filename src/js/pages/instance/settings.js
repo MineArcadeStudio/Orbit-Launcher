@@ -169,6 +169,11 @@ export function openInstanceSettings(ctx, { panel: initialPanel = 'general', onC
                 <input class="input" type="number" min="240" step="1" data-num="height">
               </label>
             </div>
+            <label class="switch-row">
+              <span class="grow"><b>Use your shared game settings</b><span class="hint" style="display:block">When game settings sync is on (Settings › Game settings), this instance starts with your shared settings and saves its changes back. Turn off to keep this instance’s settings to itself.</span></span>
+              <input type="checkbox" data-sync-options>
+              <span class="switch"></span>
+            </label>
           </section>
 
           <section class="stack-lg" data-body="launch">
@@ -310,6 +315,7 @@ export function openInstanceSettings(ctx, { panel: initialPanel = 'general', onC
     $('[data-num="width"]').value = draft.settings.width;
     $('[data-num="height"]').value = draft.settings.height;
     $('[data-fullscreen]').checked = Boolean(draft.settings.fullscreen);
+    $('[data-sync-options]').checked = draft.settings.syncOptions !== false;
     drawIcon();
     drawMemory();
     drawEnv();
@@ -523,6 +529,10 @@ export function openInstanceSettings(ctx, { panel: initialPanel = 'general', onC
 
   pane.addEventListener('change', (event) => {
     const t = event.target;
+    if (t.matches('[data-sync-options]')) {
+      draft.settings.syncOptions = t.checked;
+      return changed();
+    }
     if (t.matches('[data-fullscreen]')) {
       draft.settings.fullscreen = t.checked;
       changed();

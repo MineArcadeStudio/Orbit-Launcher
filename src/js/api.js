@@ -217,6 +217,16 @@ export const system = {
   openUrl: (url) => invoke('system_open_url', { url }),
 };
 
+/**
+ * Game settings sync (one options.txt for every instance).
+ * status -> [{ pool: 'modern' | 'legacy', settings: number, source: { gameVersion, instanceName, updated } | null }]
+ */
+export const optionsSync = {
+  status: () => invoke('options_sync_status'),
+  seed: (id) => invoke('options_sync_seed', { id }),
+  clear: () => invoke('options_sync_clear'),
+};
+
 export const skin = {
   /** SkinCurrentResponse { account: PublicAccount | null, skin: { skinUrl, variant, capeUrl } } */
   current: () => invoke('skin_current'),

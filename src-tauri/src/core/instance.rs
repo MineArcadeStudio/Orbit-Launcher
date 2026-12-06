@@ -96,6 +96,13 @@ pub struct InstanceSettings {
     /// Extra environment variables passed to the game process.
     #[serde(default)]
     pub env: Vec<(String, String)>,
+    /// Takes part in game settings sync when it's on in Settings (see `options_sync`).
+    #[serde(default = "default_true")]
+    pub sync_options: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for InstanceSettings {
@@ -112,6 +119,7 @@ impl Default for InstanceSettings {
             fullscreen: false,
             quick_play: QuickPlay::None,
             env: vec![],
+            sync_options: true,
         }
     }
 }
