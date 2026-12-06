@@ -26,6 +26,7 @@ import { hasUnseenUpdates } from './pages/updates.js';
 import { hideSplash } from './splash.js';
 import { maybeStartOnboarding } from './onboarding.js';
 import { movePlanet } from './components/planet.js';
+import { getLogs } from './report.js';
 
 // ---------- Routes ----------
 
@@ -304,8 +305,11 @@ async function listenToBackend() {
     } else {
       toast(`${name} exited with code ${code}`, {
         kind: 'error',
-        description: 'Open the instance’s Console tab to see the last lines it printed.',
-        actions: [{ label: 'Open console', onClick: () => (location.hash = `#/instance/${instanceId}/console`) }],
+        description: 'Open the instance’s Console tab to see the last lines it printed, or get its logs to send us.',
+        actions: [
+          { label: 'Open console', onClick: () => (location.hash = `#/instance/${instanceId}/console`) },
+          { label: 'Get logs', primary: false, onClick: () => getLogs(instanceId) },
+        ],
       });
     }
     refreshInstances();

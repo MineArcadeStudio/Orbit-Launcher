@@ -59,6 +59,9 @@ pub struct Settings {
     /// One set of game settings (options.txt) for every instance (see `options_sync`).
     #[serde(default)]
     pub sync_game_options: bool,
+    /// Beta tester: launcher updates and Orbit Client builds also come from the beta repos.
+    #[serde(default)]
+    pub beta_tester: bool,
 }
 
 fn default_true() -> bool {
@@ -104,6 +107,7 @@ impl Default for Settings {
             auto_fps: true,
             fast_gpu: true,
             sync_game_options: false,
+            beta_tester: false,
         }
     }
 }

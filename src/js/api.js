@@ -218,6 +218,15 @@ export const system = {
   appInfo: () => invoke('app_info'),
   reveal: (path) => invoke('system_reveal', { path }),
   openUrl: (url) => invoke('system_open_url', { url }),
+  /** Zip the logs (instanceId: with that instance's game logs) into Downloads -> { path, files } */
+  collectLogs: (instanceId) => invoke('report_collect', { id: instanceId ?? null }),
+};
+
+/** Launcher self-update (stable or beta channel, picked by the Beta tester setting). */
+export const updater = {
+  /** -> { version, currentVersion, notes, beta, downgrade } | null */
+  check: () => invoke('updater_check'),
+  install: () => invoke('updater_install'),
 };
 
 /**

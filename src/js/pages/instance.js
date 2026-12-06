@@ -5,6 +5,7 @@
 import * as api from '../api.js';
 import { featuredServer, joinFeaturedServer, launchInstance, refreshInstances, runningCount, stopInstance } from '../actions.js';
 import { movePlanet } from '../components/planet.js';
+import { getLogs } from '../report.js';
 import { openScanDialog } from '../dialogs/scan.js';
 import { navigate } from '../router.js';
 import { store } from '../store.js';
@@ -276,6 +277,7 @@ export function render(root, params) {
         { label: 'Rename', icon: 'pencil', onSelect: rename },
         { label: 'Duplicate', icon: 'copy', onSelect: duplicate },
         { label: 'Export modpack (.mrpack)', icon: 'upload', onSelect: exportPack },
+        { label: 'Get logs for a bug report', icon: 'archive', onSelect: () => getLogs(id) },
         { separator: true },
         { label: 'Delete instance', icon: 'trash', danger: true, onSelect: confirmDelete },
       ],

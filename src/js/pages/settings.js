@@ -7,6 +7,7 @@ import { navigate } from '../router.js';
 import { store } from '../store.js';
 import { confirmDialog, formatBytes, html, icon, openModal, relativeTime, setHtml, spinner, toast, toastError } from '../ui.js';
 import { checkForUpdates, installUpdate, relaunchApp } from '../updater.js';
+import { getLogs } from '../report.js';
 import { animateSurface, applyMotion, motionPreference } from '../motion.js';
 
 const JAVA_MAJORS = [8, 16, 17, 21, 25];
@@ -21,6 +22,7 @@ const PANELS = [
   { id: 'memory', label: 'Memory & JVM', icon: 'monitor', help: 'Default resources' },
   { id: 'storage', label: 'Storage', icon: 'folder', help: 'Files and cache' },
   { id: 'updates', label: 'Updates', icon: 'refresh', help: 'Version status' },
+  { id: 'beta', label: 'Beta & help', icon: 'sparkles', help: 'Betas and bug reports' },
   { id: 'about', label: 'About', icon: 'info', help: 'App information' },
 ];
 
@@ -32,6 +34,10 @@ let openDialog = null;
 let syncStatus = null;
 let syncFrom = '';
 let syncBusy = false;
+/** Report a problem: whose game logs go in ('' = launcher only, null = the instance played last). */
+let logsFrom = null;
+let logsBusy = false;
+let betaBusy = false;
 
 /** Open Settings as an overlay over whatever screen is showing. */
 export function openSettings(initialPanel = 'general') {
@@ -339,8 +345,10 @@ function mount(root, initialPanel, close) {
         </div>`;
       } else if (status === 'available' && update) {
         body = html`<div class="row-between" style="flex-wrap:wrap">
-          <p class="small">Orbit Launcher ${update.version} is ready to install.</p>
-          <button class="btn btn-primary" data-install-update>${icon('download')} Update now</button>
+          <p class="small">${update.downgrade
+            ? `Orbit Launcher ${update.version} takes you back to the stable release.`
+            : `Orbit Launcher ${update.version}${update.beta ? ' (beta)' : ''} is ready to install.`}</p>
+          <button class="btn btn-primary" data-install-update>${icon('download')} ${update.downgrade ? 'Go back to stable' : 'Update now'}</button>
         </div>`;
       } else {
         const message =
@@ -363,6 +371,37 @@ function mount(root, initialPanel, close) {
         'Updates',
         'Keep Orbit Launcher up to date.',
         html`${body}<p class="tiny muted" style="margin-top:16px">Need an installer? <a href="${RELEASES_URL}" data-open-url="${RELEASES_URL}">Browse releases ${icon('external', 'icon-sm')}</a></p>`,
+      );
+    },
+
+    beta: () => {
+      const on = Boolean(draft.betaTester);
+      // Whose logs: the instance played last is usually the one with the problem.
+      const choices = [...store.state.instances].sort((a, b) => (b.lastPlayed ?? '').localeCompare(a.lastPlayed ?? ''));
+      if (logsFrom !== '' && !choices.some((i) => i.id === logsFrom)) logsFrom = choices[0]?.id ?? '';
+      const version = store.state.info?.version ?? '';
+      return section(
+        'sparkles',
+        'Beta & help',
+        'Try new features before everyone else, and send us what we need to fix a problem.',
+        html`
+          <div class="settings-rows">
+            <label class="settings-row switch-row">
+              <span class="grow"><b>Be a beta tester</b><small>Get new features early, like Party Chat voice calls, in beta builds of Orbit Launcher and Orbit Client. Betas can have bugs: if something breaks, get your logs below and send them to us. Turn this off to go back to the stable release.${/-/.test(version) ? ` You're on beta ${version}.` : ''}</small></span>
+              <input type="checkbox" data-beta-toggle ${on ? 'checked' : ''} ${betaBusy ? 'disabled' : ''}>
+              <span class="switch"></span>
+            </label>
+          </div>
+          <div class="settings-rows" style="margin-top:14px">
+            <div class="settings-row">
+              <span class="grow"><b>Report a problem</b><small>Saves a zip to your Downloads with the launcher's logs, and the game's logs and crash reports for the instance you pick. Passwords and sign-in tokens are taken out. Drag it into your report on Discord.</small></span>
+              <select class="input sync-from" data-logs-from aria-label="Include the game logs of">
+                <option value="" ${logsFrom === '' ? 'selected' : ''}>Launcher only</option>
+                ${choices.map((i) => html`<option value="${i.id}" ${i.id === logsFrom ? 'selected' : ''}>${i.name} · ${i.gameVersion}</option>`)}
+              </select>
+              <button class="btn btn-outline btn-sm" data-get-logs ${logsBusy ? 'disabled' : ''}>${logsBusy ? spinner() : icon('archive', 'icon-sm')} Get logs</button>
+            </div>
+          </div>`,
       );
     },
 
@@ -399,6 +438,41 @@ function mount(root, initialPanel, close) {
     } finally {
       saving = false;
     }
+    draw();
+  }
+
+  /** Beta tester is saved at once, then the update check runs so the beta (or stable) build is offered. */
+  async function setBeta(input) {
+    const on = input.checked;
+    if (on) {
+      const ok = await confirmDialog({
+        title: 'Become a beta tester?',
+        message: 'You’ll get beta builds of Orbit Launcher and Orbit Client with new features to try. They can have bugs. You can turn this off any time to go back to the stable release.',
+        confirmLabel: 'Join the beta',
+      });
+      if (!ok) {
+        input.checked = false;
+        return;
+      }
+    }
+    betaBusy = true;
+    draw();
+    try {
+      await saveSettings({ ...store.state.settings, betaTester: on });
+      draft.betaTester = on;
+      toast(on ? 'You’re a beta tester' : 'Beta tester is off', {
+        kind: 'success',
+        description: on
+          ? 'Beta builds are offered in Updates when there’s one newer than yours. Orbit Client updates at your next launch.'
+          : 'The stable release is offered in Updates. Orbit Client goes back to stable at your next launch.',
+      });
+    } catch (error) {
+      toastError(error);
+    } finally {
+      betaBusy = false;
+    }
+    draw();
+    await checkForUpdates();
     draw();
   }
 
@@ -467,6 +541,8 @@ function mount(root, initialPanel, close) {
   root.addEventListener('change', (event) => {
     if (event.target.matches('[data-java-major]')) installMajor = event.target.value;
     if (event.target.matches('[data-sync-from]')) syncFrom = event.target.value;
+    if (event.target.matches('[data-logs-from]')) logsFrom = event.target.value;
+    if (event.target.matches('[data-beta-toggle]')) return void setBeta(event.target);
     if (event.target.matches('[data-sync-toggle]')) {
       // Saved at once, like the theme: the panel's other buttons act at once too.
       draft.syncGameOptions = event.target.checked;
@@ -533,6 +609,15 @@ function mount(root, initialPanel, close) {
     }
     if (target.closest('[data-java-refresh]')) return refreshJava();
     if (target.closest('[data-java-install]')) return installJava();
+    if (target.closest('[data-get-logs]')) {
+      return void (async () => {
+        logsBusy = true;
+        draw();
+        await getLogs(logsFrom || null);
+        logsBusy = false;
+        draw();
+      })();
+    }
     if (target.closest('[data-check-updates]')) return checkForUpdates();
     if (target.closest('[data-install-update]')) return installUpdate();
     if (target.closest('[data-restart]')) return relaunchApp();

@@ -1,9 +1,11 @@
-// Self-updater: signed releases from GitHub, via Tauri's updater plugin.
+// Self-updater: signed releases from GitHub, via Tauri's updater plugin. The check runs in the
+// backend (updater_check), which reads the beta repo too when Beta tester is on.
 // State lives in store.state.updater so the startup prompt and the Settings
 // page stay in sync:
 //   { status: 'idle'|'checking'|'up-to-date'|'available'|'downloading'|'installed'|'error',
 //     update, discoveredBy: 'startup'|'manual'|null, progress: { downloaded, total }, error }
-import { errorText, updaterPlugin } from './tauri.js';
+import * as api from './api.js';
+import { errorText, listen, updaterPlugin } from './tauri.js';
 import { store } from './store.js';
 import { formatBytes, toast } from './ui.js';
 
@@ -22,7 +24,7 @@ export async function checkForUpdates({ silent = false } = {}) {
   }
   setUpdater({ status: 'checking', error: null });
   try {
-    const update = await updaterPlugin.check();
+    const update = await api.updater.check();
     if (update) {
       setUpdater({ status: 'available', update, discoveredBy: silent ? 'startup' : 'manual' });
     } else {
@@ -40,10 +42,8 @@ export async function installUpdate() {
   if (!update) return;
   setUpdater({ status: 'downloading', progress: { downloaded: 0, total: null }, error: null });
 
-  let total = null;
-  let downloaded = 0;
   let lastShown = -1;
-  const show = () => {
+  const show = ({ downloaded, total }) => {
     const percent = total ? Math.floor((downloaded / total) * 100) : null;
     if (percent !== null && percent === lastShown) return;
     lastShown = percent ?? lastShown;
@@ -53,19 +53,14 @@ export async function installUpdate() {
       description: total ? `${formatBytes(downloaded)} / ${formatBytes(total)}` : `${formatBytes(downloaded)} downloaded`,
     });
   };
-  show();
+  show({ downloaded: 0, total: null });
+  const unlisten = await listen('updater://progress', (progress) => {
+    setUpdater({ progress });
+    show(progress);
+  });
 
   try {
-    await update.downloadAndInstall((event) => {
-      if (event.event === 'Started') {
-        total = event.data.contentLength ?? null;
-        downloaded = 0;
-      } else if (event.event === 'Progress') {
-        downloaded += event.data.chunkLength;
-      }
-      setUpdater({ progress: { downloaded, total } });
-      show();
-    });
+    await api.updater.install();
     setUpdater({ status: 'installed', progress: null });
     toast(`Orbit Launcher ${update.version} installed`, {
       id: TOAST_ID,
@@ -76,6 +71,8 @@ export async function installUpdate() {
   } catch (error) {
     setUpdater({ status: 'error', error: errorText(error), progress: null });
     toast("The update couldn't be installed", { id: TOAST_ID, kind: 'error', description: errorText(error) });
+  } finally {
+    unlisten();
   }
 }
 
@@ -90,7 +87,7 @@ export function startUpdateCheck() {
     await checkForUpdates({ silent: true });
     const { status, update, discoveredBy } = store.state.updater;
     if (status === 'available' && discoveredBy === 'startup' && update) {
-      toast(`Orbit Launcher ${update.version} is available`, {
+      toast(update.downgrade ? `Go back to Orbit Launcher ${update.version}` : `Orbit Launcher ${update.version}${update.beta ? ' beta' : ''} is available`, {
         id: TOAST_ID,
         description: `You're running ${update.currentVersion}.`,
         actions: [

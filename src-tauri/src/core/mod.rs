@@ -31,6 +31,7 @@ pub mod minecraft;
 pub mod modpack;
 pub mod options_sync;
 pub mod paths;
+pub mod report;
 pub mod path_security;
 pub mod scan;
 pub mod screenshots;

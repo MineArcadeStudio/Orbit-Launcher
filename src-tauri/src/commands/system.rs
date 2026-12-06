@@ -141,3 +141,51 @@ pub async fn system_free_space(state: State<'_, AppState>) -> Result<Option<u64>
     let _ = state;
     Ok(None)
 }
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogReport {
+    /// Where the zip was saved.
+    pub path: String,
+    /// The files inside it.
+    pub files: Vec<String>,
+}
+
+/// "Get logs": zip the launcher's logs (and an instance's game logs and crash reports) with
+/// tokens removed, save it in Downloads, and show it in Explorer, ready to drag into Discord.
+#[tauri::command]
+pub async fn report_collect(app: AppHandle, state: State<'_, AppState>, id: Option<String>) -> Result<LogReport> {
+    use tauri_plugin_opener::OpenerExt;
+    let instance = match id.as_deref() {
+        Some(id) => Some(state.instances.read().await.get(id)?.clone()),
+        None => None,
+    };
+    let beta_tester = state.settings.read().await.beta_tester;
+    let label = instance
+        .as_ref()
+        .map(|i| crate::core::instance::folder_name(&i.name))
+        .unwrap_or_else(|| "launcher".into());
+    let name = format!("Orbit logs {label} {}.zip", chrono::Local::now().format("%Y-%m-%d %H-%M-%S"));
+    let folder = dirs::download_dir()
+        .filter(|d| d.is_dir())
+        .unwrap_or_else(|| state.paths.root.join("reports"));
+    let target = folder.join(name);
+    let paths = state.paths.clone();
+    let path = target.clone();
+    let files = tauri::async_runtime::spawn_blocking(move || {
+        let input = crate::core::report::ReportInput {
+            launcher_version: env!("CARGO_PKG_VERSION"),
+            beta_tester,
+            instance: instance.as_ref(),
+        };
+        crate::core::report::build(&paths, &input, &path)
+    })
+    .await
+    .map_err(|e| crate::error::LauncherError::msg(e.to_string()))??;
+    log::info!("report: saved {} ({} files)", target.display(), files.len());
+    // Only this file, which the launcher just made, so the usual folder check isn't needed.
+    if let Err(error) = app.opener().reveal_item_in_dir(&target) {
+        log::warn!("report: couldn't show it in the file manager: {error}");
+    }
+    Ok(LogReport { path: target.to_string_lossy().to_string(), files })
+}

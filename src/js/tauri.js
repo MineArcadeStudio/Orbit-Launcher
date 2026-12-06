@@ -95,7 +95,7 @@ export async function onFileDrop(handler) {
 // ---------- Updater ----------
 
 export const updaterPlugin = {
-  available: Boolean(T.updater?.check),
-  check: () => T.updater.check(),
-  relaunch: () => T.process.relaunch(),
+  // The check and install run in the backend (updater_check / updater_install).
+  available: isTauri,
+  relaunch: () => invoke('app_relaunch'),
 };

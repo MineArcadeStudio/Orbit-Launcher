@@ -31,6 +31,8 @@ pub const GAME_VERSION: &str = "1.21.11";
 pub const PROJECT_ID: &str = "orbit-client";
 const FABRIC_API: &str = "P7dR8mSH";
 const LATEST_RELEASE: &str = "https://api.github.com/repos/MineArcadeStudio/OrbitClient/releases/latest";
+/// Beta builds of Orbit Client, for launchers with Beta tester on.
+const BETA_RELEASE: &str = "https://api.github.com/repos/MineArcadeStudio/Orbit-Client-BETA/releases/latest";
 /// The Orbit icon the launcher ships with, which is also the mod's icon.
 const ICON: &[u8] = include_bytes!("../../icons/128x128.png");
 
@@ -208,8 +210,31 @@ pub async fn prepare_other_launch(app: &AppHandle, state: &State<'_, AppState>, 
     }
 }
 
+/// The newest Orbit Client release. Beta testers get the beta build when it's newer than the
+/// stable one; turning Beta tester off brings the stable one back at the next check (any
+/// different tag counts as an update).
 async fn latest_release(state: &AppState) -> Result<Release> {
-    get_json(&state.http, LATEST_RELEASE).await
+    let stable = get_json::<Release>(&state.http, LATEST_RELEASE).await;
+    if !state.settings.read().await.beta_tester {
+        return stable;
+    }
+    match (stable, get_json::<Release>(&state.http, BETA_RELEASE).await) {
+        (Ok(stable), Ok(beta)) => Ok(if newer_tag(&beta.tag_name, &stable.tag_name) { beta } else { stable }),
+        (Ok(release), Err(error)) | (Err(error), Ok(release)) => {
+            log::warn!("orbit client: one release feed failed: {error}");
+            Ok(release)
+        }
+        (Err(error), Err(_)) => Err(error),
+    }
+}
+
+/// `a` is a newer version than `b` (tags like `v1.1.12-beta.1`).
+fn newer_tag(a: &str, b: &str) -> bool {
+    let parse = |tag: &str| semver::Version::parse(tag.trim_start_matches('v')).ok();
+    match (parse(a), parse(b)) {
+        (Some(a), Some(b)) => a > b,
+        _ => false,
+    }
 }
 
 /// Before a launch: repair the instance, then the newest jar if GitHub can be reached, else the one already there.
@@ -372,6 +397,14 @@ mod tests {
     }
 
     /// The automatic update only replaces a jar that is there and enabled, from an older release.
+    #[test]
+    fn beta_release_wins_only_when_newer() {
+        assert!(newer_tag("v1.1.12-beta.1", "v1.1.11"));
+        assert!(!newer_tag("v1.1.12-beta.1", "v1.1.12"));
+        assert!(!newer_tag("v1.1.11", "v1.1.11"));
+        assert!(!newer_tag("junk", "v1.1.11"));
+    }
+
     #[test]
     fn automatic_update_only_where_the_mod_is_installed_and_older() {
         let mods = std::env::temp_dir().join(format!("orbit-auto-update-test-{}", std::process::id()));

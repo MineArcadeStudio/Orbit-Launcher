@@ -15,4 +15,5 @@ pub mod servers;
 pub mod skin;
 pub mod social;
 pub mod system;
+pub mod updater;
 pub mod versions;
