@@ -133,7 +133,7 @@
   const TIPS = [
     '<b>Tip:</b> press <b>Y</b> in game to move a Party Chat call from the launcher into Minecraft.',
     '<b>Tip:</b> import your instances from Modrinth, CurseForge, Prism and more in Library.',
-    '<b>Tip:</b> Orbit Client comes built in on every version from 1.8.9 to the newest.',
+    '<b>Tip:</b> Orbit Client comes built in on every version from 1.15 to the newest.',
     '<b>Tip:</b> Settings > Beta & help gets you new features before anyone else.',
     '<b>Tip:</b> make a group in Friends to call or text a few friends at once.',
   ];

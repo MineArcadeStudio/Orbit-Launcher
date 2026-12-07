@@ -536,6 +536,9 @@ fn extract_natives(jars: &[(PathBuf, Vec<String>)], dest: &Path) -> Result<()> {
 // ---------------------------------------------------------------------------
 
 /// Build the full `java` argument vector for a launch.
+/// Vanilla Minecraft's main class.
+const MINECRAFT_MAIN: &str = "net.minecraft.client.main.Main";
+
 pub fn build_command(ctx: &LaunchContext) -> Result<(String, Vec<String>)> {
     let features = Features {
         has_custom_resolution: ctx.width > 0 && ctx.height > 0,
@@ -646,6 +649,12 @@ pub fn build_command(ctx: &LaunchContext) -> Result<(String, Vec<String>)> {
         }
     }
 
+    // Discord recognises Minecraft by `net.minecraft.client.main.Main` on the command line. Modded games
+    // start through another class (Fabric's KnotClient, Forge's BootstrapLauncher), so name it in a harmless
+    // property, or Discord doesn't see a game (and can't clip it).
+    if ctx.version.main_class != MINECRAFT_MAIN {
+        args.push(format!("-Dorbit.game={MINECRAFT_MAIN}"));
+    }
     args.push(ctx.version.main_class.clone());
 
     // ---- Game arguments ---------------------------------------------------
@@ -887,6 +896,22 @@ mod command_tests {
         let (_, args) = build_command(&ctx).unwrap();
         assert!(args.contains(&"-Xms2048M".to_string()));
         assert!(args.contains(&"-Xmx2048M".to_string()));
+    }
+
+    #[test]
+    fn discord_sees_minecraft_on_modded_games() {
+        let root = Path::new("/data/orbit");
+        let marker = "-Dorbit.game=net.minecraft.client.main.Main".to_string();
+        // Fabric (Orbit Client): the marker comes before the main class, among the JVM arguments.
+        let fabric = VersionJson { main_class: "net.fabricmc.loader.impl.launch.knot.KnotClient".into(), ..Default::default() };
+        let (_, args) = build_command(&context(fabric, root)).unwrap();
+        let marker_at = args.iter().position(|a| *a == marker).expect("marker missing");
+        let main_at = args.iter().position(|a| a == "net.fabricmc.loader.impl.launch.knot.KnotClient").unwrap();
+        assert!(marker_at < main_at);
+        // Vanilla already names it.
+        let vanilla = VersionJson { main_class: "net.minecraft.client.main.Main".into(), ..Default::default() };
+        let (_, args) = build_command(&context(vanilla, root)).unwrap();
+        assert!(!args.contains(&marker));
     }
 
     #[test]

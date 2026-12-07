@@ -238,7 +238,7 @@ pub async fn launch(request: LaunchRequest<'_>) -> Result<LaunchedProcess> {
     };
 
     let (_program, args) = minecraft::build_command(&ctx)?;
-    let java_path = runtime.as_path();
+    let java_path = game_java(runtime.as_path());
 
     if dry_run {
         return Ok(LaunchedProcess {
@@ -503,6 +503,20 @@ fn add_game_gc_flags(jvm_args: &mut Vec<String>) {
             jvm_args.push(flag.into());
         }
     }
+}
+
+/// The Java to run the game on: on Windows `javaw.exe` next to the `java.exe` found. Discord knows Minecraft
+/// as `javaw.exe` running `net.minecraft.client.main.Main` (its list of games it detects), and Discord's clips
+/// only work for a game it detects: started as `java.exe` it wasn't recognised. javaw has no console, which
+/// the launcher hides anyway; the game's output still reaches the launcher through the pipes.
+fn game_java(java: PathBuf) -> PathBuf {
+    if cfg!(windows) && java.file_name().is_some_and(|name| name.eq_ignore_ascii_case("java.exe")) {
+        let javaw = java.with_file_name("javaw.exe");
+        if javaw.exists() {
+            return javaw;
+        }
+    }
+    java
 }
 
 fn above_normal_priority(command: &mut tokio::process::Command) {

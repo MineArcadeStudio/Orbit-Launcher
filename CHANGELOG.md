@@ -4,6 +4,14 @@ What changed in each Orbit Launcher release. The release build copies the sectio
 version onto the GitHub release page (and the Discord announcement), so write it for players:
 what they will notice, then what was fixed. A release without a section here does not build.
 
+## v0.6.11-beta.4
+
+**Beta: Discord recognises Minecraft started from Orbit.**
+
+- **Discord clips work.** Discord now sees the game when you start it from Orbit Launcher, so it shows
+  as Playing Minecraft and Discord's clipping can record it, without adding it by hand under Registered Games.
+- Fixed a wrong tip in the installer: Orbit Client covers Minecraft 1.15 to the newest version.
+
 ## v0.6.11-beta.3
 
 **Beta: a new animated installer and updater.**
