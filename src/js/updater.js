@@ -7,7 +7,7 @@
 import * as api from './api.js';
 import { errorText, listen, updaterPlugin } from './tauri.js';
 import { store } from './store.js';
-import { formatBytes, toast } from './ui.js';
+import { dismissToast, formatBytes, toast } from './ui.js';
 
 const STARTUP_DELAY_MS = 3000;
 const TOAST_ID = 'orbit-update';
@@ -41,26 +41,22 @@ export async function installUpdate() {
   const { update } = store.state.updater;
   if (!update) return;
   setUpdater({ status: 'downloading', progress: { downloaded: 0, total: null }, error: null });
+  dismissToast(TOAST_ID);
 
-  let lastShown = -1;
-  const show = ({ downloaded, total }) => {
-    const percent = total ? Math.floor((downloaded / total) * 100) : null;
-    if (percent !== null && percent === lastShown) return;
-    lastShown = percent ?? lastShown;
-    toast(`Downloading Orbit Launcher ${update.version}…`, {
-      id: TOAST_ID,
-      kind: 'loading',
-      description: total ? `${formatBytes(downloaded)} / ${formatBytes(total)}` : `${formatBytes(downloaded)} downloaded`,
-    });
-  };
-  show({ downloaded: 0, total: null });
+  const screen = updateScreen(update);
   const unlisten = await listen('updater://progress', (progress) => {
     setUpdater({ progress });
-    show(progress);
+    screen.progress(progress);
   });
 
   try {
-    await api.updater.install();
+    const how = await api.updater.install();
+    if (how === 'handoff') {
+      // Orbit Setup has the update now and opens its window; the launcher lifts away and quits.
+      screen.handoff();
+      return;
+    }
+    screen.close();
     setUpdater({ status: 'installed', progress: null });
     toast(`Orbit Launcher ${update.version} installed`, {
       id: TOAST_ID,
@@ -69,11 +65,72 @@ export async function installUpdate() {
       actions: [{ label: 'Restart now', onClick: relaunchApp }],
     });
   } catch (error) {
+    screen.close();
     setUpdater({ status: 'error', error: errorText(error), progress: null });
     toast("The update couldn't be installed", { id: TOAST_ID, kind: 'error', description: errorText(error) });
   } finally {
     unlisten();
   }
+}
+
+/** The full-window update screen (css/self-update.css) shown while the update downloads. */
+function updateScreen(update) {
+  const el = document.createElement('div');
+  el.className = 'self-update';
+  el.setAttribute('role', 'status');
+  el.setAttribute('aria-live', 'polite');
+  el.setAttribute('data-tauri-drag-region', '');
+  el.innerHTML = `
+    <div class="su-core">
+      <div class="su-emblem" aria-hidden="true">
+        <span class="su-glow"></span>
+        <svg class="su-svg" viewBox="0 0 220 220">
+          <circle class="su-track" cx="110" cy="110" r="104" />
+          <circle class="su-progress" cx="110" cy="110" r="104" pathLength="1" />
+          <ellipse class="su-ring is-tilted" cx="110" cy="110" rx="96" ry="37" pathLength="1" />
+          <circle class="su-ring is-round" cx="110" cy="110" r="76" pathLength="1" />
+          <g class="su-orbiter"><circle cx="110" cy="34" r="4.5" /></g>
+          <g class="su-orbiter is-slow"><circle cx="110" cy="14" r="3" /></g>
+        </svg>
+        <span class="su-logo"></span>
+      </div>
+      <p class="su-eyebrow">${update.downgrade ? 'Going back' : 'Updating'}</p>
+      <h2 class="su-title">Orbit Launcher ${escapeText(update.version)}</h2>
+      <p class="su-status" data-su-status>Starting the download…</p>
+      <div class="su-bar is-unknown"><span data-su-bar></span></div>
+    </div>`;
+  document.body.appendChild(el);
+  const status = el.querySelector('[data-su-status]');
+  const bar = el.querySelector('[data-su-bar]');
+  const ring = el.querySelector('.su-progress');
+  return {
+    progress({ downloaded, total }) {
+      if (total) {
+        const p = Math.min(1, downloaded / total);
+        bar.parentElement.classList.remove('is-unknown');
+        bar.style.transform = `scaleX(${p})`;
+        ring.style.strokeDashoffset = String(1 - p);
+        status.textContent = `Downloading… ${formatBytes(downloaded)} of ${formatBytes(total)}`;
+      } else {
+        status.textContent = `Downloading… ${formatBytes(downloaded)}`;
+      }
+    },
+    handoff() {
+      bar.parentElement.classList.remove('is-unknown');
+      bar.style.transform = 'scaleX(1)';
+      status.textContent = 'Installing. Orbit Launcher opens again in a moment.';
+      el.classList.add('is-handoff');
+      setTimeout(() => el.classList.add('is-leaving'), 700);
+    },
+    close() {
+      el.classList.add('is-leaving');
+      setTimeout(() => el.remove(), 700);
+    },
+  };
+}
+
+function escapeText(text) {
+  return String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
 export function relaunchApp() {

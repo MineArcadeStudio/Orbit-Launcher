@@ -55,7 +55,9 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            setup
 
       - name: Install Linux system dependencies
         if: matrix.platform == 'ubuntu-latest'
@@ -81,6 +83,16 @@ jobs:
           fi
           { echo 'body<<ORBIT_NOTES_END'; printf '%s\n' "$notes"; echo 'ORBIT_NOTES_END'; } >> "$GITHUB_OUTPUT"
 
+      # Orbit Setup (setup/), the animated installer and updater. This first build has no launcher inside it:
+      # it ships next to orbit-launcher.exe (tauri.setup.conf.json) and installs updates the launcher hands it.
+      - name: Build Orbit Setup for updates
+        if: matrix.platform == 'windows-latest'
+        shell: bash
+        run: |
+          cargo build --release --manifest-path setup/Cargo.toml
+          mkdir -p src-tauri/binaries
+          cp setup/target/release/orbit-setup.exe src-tauri/binaries/orbit-setup-x86_64-pc-windows-msvc.exe
+
       - name: Build and publish
         id: build
         uses: tauri-apps/tauri-action@v1
@@ -89,7 +101,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          args: --bundles nsis
+          args: --bundles nsis --config src-tauri/tauri.setup.conf.json
           # Point the Windows updater entry at the NSIS installer (per-user, no
           # elevation), which is what the passive install mode expects.
           updaterJsonPreferNsis: true
@@ -100,11 +112,24 @@ jobs:
             ${{ steps.notes.outputs.body }}
 
             **Beta build (Windows).** The easy way in: Orbit Launcher > Settings > Beta & help > Be a beta
-            tester, then Settings > Updates. Or install `Orbit Launcher_*_x64-setup.exe` from here.
+            tester, then Settings > Updates. Or download and run `Orbit-Launcher-Setup.exe` from here.
             Turn Be a beta tester off to go back to the stable release.
           releaseDraft: false
           # Not a pre-release: the launcher reads this repo's releases/latest, which skips pre-releases.
           prerelease: false
+
+      # The installer people download: Orbit Setup again, now with the NSIS installer just built inside it.
+      - name: Build and upload Orbit-Launcher-Setup.exe
+        if: matrix.platform == 'windows-latest'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          nsis=$(ls src-tauri/target/release/bundle/nsis/*_x64-setup.exe | head -n 1)
+          echo "Payload: $nsis"
+          ORBIT_SETUP_PAYLOAD="$nsis" ORBIT_SETUP_VERSION="${GITHUB_REF_NAME#v}" cargo build --release --manifest-path setup/Cargo.toml
+          cp setup/target/release/orbit-setup.exe Orbit-Launcher-Setup.exe
+          gh release upload "$GITHUB_REF_NAME" Orbit-Launcher-Setup.exe --clobber
 
       # A macOS app whose signature doesn't cover the whole bundle is shown as "damaged" and can't be
       # opened at all. Fail the run (and so stop the release from looking finished) if that happens.

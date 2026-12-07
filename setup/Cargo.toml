@@ -1,0 +1,37 @@
+[package]
+name = "orbit-setup"
+version = "1.0.0"
+description = "Orbit Setup: installs and updates Orbit Launcher with an animated window"
+authors = ["Orbit Launcher"]
+edition = "2021"
+rust-version = "1.77"
+license = "MIT"
+
+# Orbit Setup is two things built from this one crate (see build.rs):
+# - Orbit-Launcher-Setup.exe, the installer people download: it carries the launcher's NSIS installer
+#   inside it (ORBIT_SETUP_PAYLOAD at build time) and runs it silently behind its own animated window.
+# - orbit-setup.exe next to orbit-launcher.exe, without a payload: the launcher hands an update to it,
+#   so the update installs in the same animated window and the launcher opens again by itself.
+# The NSIS installer stays the engine underneath, so uninstalling (Windows Settings > Apps) and the
+# updates of older launchers work exactly as before.
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "5"
+log = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Orbit Launcher Setup</title>
+    <link rel="stylesheet" href="setup.css" />
+  </head>
+  <body class="is-booting">
+    <!-- The same landscape as the launcher, slowly drifting, under frosted night glass. -->
+    <div class="sky" aria-hidden="true"></div>
+    <div class="veil" aria-hidden="true"></div>
+    <div class="stars" aria-hidden="true"></div>
+
+    <header class="titlebar" data-tauri-drag-region>
+      <span class="titlebar-name" data-tauri-drag-region>
+        <span class="titlebar-mark" aria-hidden="true"></span>
+        <span data-title data-tauri-drag-region>Orbit Launcher Setup</span>
+      </span>
+      <button class="titlebar-btn" data-minimize aria-label="Minimize">
+        <svg viewBox="0 0 12 12"><path d="M2 6h8" /></svg>
+      </button>
+      <button class="titlebar-btn is-close" data-close aria-label="Close">
+        <svg viewBox="0 0 12 12"><path d="m2.5 2.5 7 7m0-7-7 7" /></svg>
+      </button>
+    </header>
+
+    <main class="stage">
+      <!-- The splash screen's emblem: the star, its two orbits and their moons. While installing, a
+           progress ring fills around it; when it's done the rings close and a tick replaces the star. -->
+      <section class="emblem" aria-hidden="true" data-state="idle">
+        <span class="emblem-glow"></span>
+        <svg class="emblem-svg" viewBox="0 0 240 240">
+          <defs>
+            <linearGradient id="progress-fill" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#e9ffd6" />
+              <stop offset="1" stop-color="#9fd66a" />
+            </linearGradient>
+          </defs>
+          <circle class="emblem-track" cx="120" cy="120" r="112" />
+          <circle class="emblem-progress" cx="120" cy="120" r="112" pathLength="1" />
+          <ellipse class="emblem-ring is-tilted" cx="120" cy="120" rx="104" ry="40" pathLength="1" />
+          <circle class="emblem-ring is-round" cx="120" cy="120" r="82" pathLength="1" />
+          <g class="emblem-orbiter"><circle cx="120" cy="38" r="5" /></g>
+          <g class="emblem-orbiter is-slow"><circle cx="120" cy="8" r="3.2" /></g>
+          <g class="emblem-moon" transform="rotate(-24 120 120)">
+            <circle r="3.6">
+              <animateMotion dur="3.6s" repeatCount="indefinite" path="M16,120 a104,40 0 1,0 208,0 a104,40 0 1,0 -208,0" />
+            </circle>
+          </g>
+          <path class="emblem-tick" d="M92 122 l20 20 l38 -42" pathLength="1" />
+        </svg>
+        <span class="emblem-logo"></span>
+        <span class="emblem-burst"></span>
+      </section>
+
+      <section class="panel" data-panel aria-live="polite"></section>
+    </main>
+
+    <template id="screen-welcome">
+      <div class="screen">
+        <p class="eyebrow"><span data-eyebrow>Welcome to</span> <span class="chip" data-version hidden></span></p>
+        <h1 class="wordmark" aria-label="Orbit"><span>o</span><span>r</span><span>b</span><span>i</span><span>t</span></h1>
+        <p class="lead" data-lead>The Minecraft launcher with Orbit Client built in. Mods, modpacks, friends and voice calls, all in one place.</p>
+        <div class="where">
+          <svg class="where-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
+          <div class="where-text">
+            <span class="where-label" data-where-label>Installs to</span>
+            <span class="where-path" data-dir></span>
+          </div>
+          <span class="where-note">No admin needed</span>
+        </div>
+        <div class="options">
+          <label class="option" data-desktop-option>
+            <input type="checkbox" data-desktop checked />
+            <span class="switch" aria-hidden="true"></span>
+            <span class="option-text">Desktop shortcut</span>
+          </label>
+          <label class="option">
+            <input type="checkbox" data-launch checked />
+            <span class="switch" aria-hidden="true"></span>
+            <span class="option-text">Open Orbit Launcher when it's done</span>
+          </label>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" data-install>
+            <span data-install-label>Install</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+          </button>
+          <span class="fine" data-fine>Free and open source, MIT licensed.</span>
+        </div>
+      </div>
+    </template>
+
+    <template id="screen-working">
+      <div class="screen">
+        <p class="eyebrow" data-eyebrow>Installing</p>
+        <h1 class="title" data-title-text>Setting up Orbit</h1>
+        <p class="lead" data-lead>This only takes a few seconds.</p>
+        <div class="meter">
+          <div class="meter-bar"><span data-bar></span></div>
+          <span class="meter-pct" data-pct>0%</span>
+        </div>
+        <ol class="steps" data-steps></ol>
+        <p class="tip" data-tip></p>
+      </div>
+    </template>
+
+    <template id="screen-done">
+      <div class="screen">
+        <p class="eyebrow" data-eyebrow>All done</p>
+        <h1 class="title" data-title-text>You're all set</h1>
+        <p class="lead" data-lead></p>
+        <div class="actions">
+          <button class="btn btn-primary" data-launch-now>
+            <span>Open Orbit Launcher</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z" /></svg>
+          </button>
+          <button class="btn btn-ghost" data-finish>Close</button>
+        </div>
+      </div>
+    </template>
+
+    <template id="screen-error">
+      <div class="screen">
+        <p class="eyebrow is-error">Something went wrong</p>
+        <h1 class="title" data-title-text>Setup couldn't finish</h1>
+        <p class="lead" data-message></p>
+        <div class="actions">
+          <button class="btn btn-primary" data-retry>Try again</button>
+          <button class="btn btn-ghost" data-finish>Close</button>
+        </div>
+      </div>
+    </template>
+
+    <script src="setup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,45 @@
+/* The launcher's own update screen (js/updater.js): the splash emblem with a progress ring filling around
+   it while the update downloads. Orbit Setup takes over for the install in the same look, and the launcher
+   lifts away behind it. */
+.self-update {
+  position: fixed; inset: 0; z-index: 65;
+  display: grid; place-items: center;
+  background: radial-gradient(120% 90% at 50% 42%, rgba(16,34,34,.3), rgba(6,16,18,.78));
+  backdrop-filter: blur(30px) saturate(140%); -webkit-backdrop-filter: blur(30px) saturate(140%);
+  color: #fff;
+  animation: su-in 520ms var(--ease-fluid) both;
+}
+.self-update.is-leaving { animation: su-out 700ms var(--ease-fluid) forwards; }
+.su-core { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.su-emblem { position: relative; display: grid; place-items: center; width: 220px; height: 220px; }
+.su-glow { position: absolute; inset: 50px; border-radius: 50%; background: radial-gradient(circle, rgba(214,246,190,.5), rgba(214,246,190,0) 68%); filter: blur(6px); animation: splash-glow 1800ms ease-in-out infinite both; }
+.su-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; }
+.su-track { stroke: rgba(255,255,255,.1); stroke-width: 3; }
+.su-progress { stroke: #c8eda4; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; transform: rotate(-90deg); transform-origin: 110px 110px; filter: drop-shadow(0 0 6px rgba(200,237,164,.7)); transition: stroke-dashoffset 300ms ease-out; }
+.su-ring { stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: splash-draw 1100ms var(--ease-fluid) forwards; }
+.su-ring.is-tilted { stroke: rgba(214,246,190,.8); stroke-width: 1.4; transform: rotate(-24deg); transform-origin: 110px 110px; animation-delay: 160ms; }
+.su-ring.is-round { stroke: rgba(255,255,255,.3); stroke-width: 1.2; stroke-dasharray: .02 .03; stroke-dashoffset: 0; transform-origin: 110px 110px; animation: spin 14s linear infinite; }
+.su-orbiter { transform-origin: 110px 110px; fill: #e9ffd6; filter: drop-shadow(0 0 6px #d6f6be); animation: spin 1300ms linear infinite; }
+.su-orbiter.is-slow { fill: #fff; animation-duration: 2600ms; animation-direction: reverse; }
+.su-logo { position: relative; width: 82px; height: 82px; background: url('../assets/logo.svg') center / contain no-repeat; animation: splash-logo 800ms cubic-bezier(.34,1.56,.64,1) both, su-breathe 2400ms ease-in-out 800ms infinite; }
+.su-eyebrow { margin: 22px 0 0; font-size: 11px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; color: #c8eda4; animation: su-rise 600ms var(--ease-fluid) 120ms both; }
+.su-title { margin: 6px 0 0; font-size: 30px; font-weight: 650; letter-spacing: -.03em; color: #fff; animation: su-rise 600ms var(--ease-fluid) 180ms both; }
+.su-status { min-height: 1.5em; margin: 8px 0 0; font-size: 13px; color: rgba(255,255,255,.78); font-variant-numeric: tabular-nums; animation: su-rise 600ms var(--ease-fluid) 240ms both; transition: opacity 300ms ease; }
+.su-bar { position: relative; width: 240px; height: 4px; margin-top: 18px; border-radius: 4px; background: rgba(255,255,255,.16); overflow: hidden; animation: su-rise 600ms var(--ease-fluid) 300ms both; }
+.su-bar > span { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, #b3df7b, #e9ffd6); transform-origin: left; transform: scaleX(0); transition: transform 300ms ease-out; }
+.su-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); transform: translateX(-100%); animation: splash-sheen 1400ms ease-in-out infinite; }
+/* Size unknown: the bar runs back and forth instead. */
+.su-bar.is-unknown > span { width: 30%; transform: none; animation: su-indeterminate 1300ms ease-in-out infinite; }
+/* Handing over to Orbit Setup: the emblem swells and the launcher fades out behind it. */
+.self-update.is-handoff .su-emblem { animation: su-swell 1200ms var(--ease-fluid) forwards; }
+.self-update.is-handoff .su-progress { stroke-dashoffset: 0 !important; }
+
+@keyframes su-in { from { opacity: 0; backdrop-filter: blur(0); } to { opacity: 1; } }
+@keyframes su-out { to { opacity: 0; transform: scale(1.06); } }
+@keyframes su-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes su-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes su-indeterminate { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+@keyframes su-swell { 40% { transform: scale(.94); } 100% { transform: scale(1.18); opacity: 0; } }
+
+:root[data-reduce-motion] :is(.self-update, .su-ring, .su-logo, .su-eyebrow, .su-title, .su-status, .su-bar, .su-orbiter, .su-emblem) { animation: none !important; opacity: 1; stroke-dashoffset: 0; }
+:root[data-reduce-motion] .su-ring.is-tilted { transform: rotate(-24deg); }

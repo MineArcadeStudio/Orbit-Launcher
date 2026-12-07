@@ -116,10 +116,16 @@ struct Progress {
     total: Option<u64>,
 }
 
-/// Download and install the update the last check found. Progress goes out as
-/// `updater://progress` events.
+/// Download the update the last check found (progress goes out as `updater://progress` events; the
+/// plugin checks the signature), then install it.
+///
+/// Installed builds from 0.6.11-beta.3 on have Orbit Setup (`orbit-setup.exe`) next to the launcher:
+/// the update is handed to a copy of it in a temporary folder, which shows the animated update
+/// window, runs the installer silently once the launcher has quit and opens the launcher again.
+/// Returns `"handoff"` then, and the launcher quits a moment later (after its own leaving animation).
+/// Without Orbit Setup (dev builds) the plugin's own installer window does it, as before.
 #[tauri::command]
-pub async fn updater_install(app: AppHandle) -> Result<()> {
+pub async fn updater_install(app: AppHandle) -> Result<&'static str> {
     let update = PENDING
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -127,8 +133,8 @@ pub async fn updater_install(app: AppHandle) -> Result<()> {
         .ok_or_else(|| LauncherError::msg("Check for updates first."))?;
     let mut downloaded = 0u64;
     let events = app.clone();
-    update
-        .download_and_install(
+    let bytes = update
+        .download(
             move |chunk, total| {
                 downloaded += chunk as u64;
                 let _ = events.emit("updater://progress", Progress { downloaded, total });
@@ -136,7 +142,53 @@ pub async fn updater_install(app: AppHandle) -> Result<()> {
             || {},
         )
         .await
-        .map_err(fail)
+        .map_err(fail)?;
+
+    #[cfg(windows)]
+    match hand_off(&update, &bytes) {
+        Ok(true) => {
+            let quitting = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(1400)).await;
+                quitting.exit(0);
+            });
+            return Ok("handoff");
+        }
+        Ok(false) => {}
+        Err(error) => log::warn!("updater: couldn't hand the update to Orbit Setup, using the plain installer: {error}"),
+    }
+
+    update.install(bytes).map_err(fail)?;
+    Ok("installed")
+}
+
+/// Start Orbit Setup on the downloaded installer. `Ok(false)` when this build has no Orbit Setup.
+#[cfg(windows)]
+fn hand_off(update: &Update, bytes: &[u8]) -> std::io::Result<bool> {
+    let exe = std::env::current_exe()?;
+    let Some(setup) = exe.parent().map(|dir| dir.join("orbit-setup.exe")).filter(|p| p.exists()) else {
+        return Ok(false);
+    };
+    // A zipped installer (older bundler settings) is left to the plugin, which unzips it.
+    if bytes.starts_with(b"PK") {
+        return Ok(false);
+    }
+    let dir = std::env::temp_dir().join(format!("orbit-update-{}", update.version));
+    std::fs::create_dir_all(&dir)?;
+    let installer_path = dir.join(format!("Orbit Launcher {} installer.exe", update.version));
+    std::fs::write(&installer_path, bytes)?;
+    // Run Orbit Setup from the temporary folder: the installer replaces the one next to the launcher.
+    let setup_copy = dir.join("orbit-setup.exe");
+    std::fs::copy(&setup, &setup_copy)?;
+    std::process::Command::new(&setup_copy)
+        .arg("--update")
+        .arg(&installer_path)
+        .args(["--from", &update.current_version, "--to", &update.version])
+        .args(["--wait-pid", &std::process::id().to_string()])
+        .current_dir(&dir)
+        .spawn()?;
+    log::info!("updater: handed {} to Orbit Setup", update.version);
+    Ok(true)
 }
 
 /// Restart into the installed update.

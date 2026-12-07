@@ -4,6 +4,19 @@ What changed in each Orbit Launcher release. The release build copies the sectio
 version onto the GitHub release page (and the Discord announcement), so write it for players:
 what they will notice, then what was fixed. A release without a section here does not build.
 
+## v0.6.11-beta.3
+
+**Beta: a new animated installer and updater.**
+
+- **New installer.** Download `Orbit-Launcher-Setup.exe` and you get Orbit Setup: the launcher's
+  landscape and orbiting star, animated from start to finish. Pick whether you want a desktop shortcut and
+  whether to open the launcher when it's done, then watch the progress ring fill. It still installs just
+  for you (no admin), in the same place as before, and finds an install you already have.
+- **New updater**, from the next update on. Updating shows a full-screen update screen with download progress. Orbit Setup
+  then installs the update in the same style and opens the launcher again by itself. No more plain
+  installer window.
+- Uninstalling works as before, from Windows Settings > Apps.
+
 ## v0.6.11-beta.2
 
 **Beta: groups, GIFs, a ringtone, and calls that stay with you when you start a game.**
