@@ -92,6 +92,9 @@ jobs:
           cargo build --release --manifest-path setup/Cargo.toml
           mkdir -p src-tauri/binaries
           cp setup/target/release/orbit-setup.exe src-tauri/binaries/orbit-setup-x86_64-pc-windows-msvc.exe
+          # tauri-action looks for a tauri.conf.json to find the app and would pick up Orbit Setup's: hide it
+          # until the launcher is published.
+          mv setup/tauri.conf.json setup/tauri.conf.json.hold
 
       - name: Build and publish
         id: build
@@ -125,6 +128,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mv setup/tauri.conf.json.hold setup/tauri.conf.json
           nsis=$(ls src-tauri/target/release/bundle/nsis/*_x64-setup.exe | head -n 1)
           echo "Payload: $nsis"
           ORBIT_SETUP_PAYLOAD="$nsis" ORBIT_SETUP_VERSION="${GITHUB_REF_NAME#v}" cargo build --release --manifest-path setup/Cargo.toml
