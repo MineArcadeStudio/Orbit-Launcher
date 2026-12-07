@@ -112,8 +112,44 @@ fn installed() -> Option<Installed> {
     if !Path::new(&dir).join(MAIN_EXE).exists() {
         return None;
     }
-    let version = hkcu.open_subkey(UNINSTALL_KEY).ok().and_then(|k| k.get_value::<String, _>("DisplayVersion").ok());
+    // The launcher file's own version first: the uninstall entry can be out of date.
+    let version = file_version(&Path::new(&dir).join(MAIN_EXE))
+        .or_else(|| hkcu.open_subkey(UNINSTALL_KEY).ok().and_then(|k| k.get_value::<String, _>("DisplayVersion").ok()));
     Some(Installed { version, dir })
+}
+
+/// The ProductVersion string in an exe's version resource (like `0.6.11-beta.2`).
+#[cfg(windows)]
+fn file_version(path: &Path) -> Option<String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    unsafe {
+        let size = GetFileVersionInfoSizeW(wide.as_ptr(), std::ptr::null_mut());
+        if size == 0 {
+            return None;
+        }
+        let mut data = vec![0u8; size as usize];
+        if GetFileVersionInfoW(wide.as_ptr(), 0, size, data.as_mut_ptr().cast()) == 0 {
+            return None;
+        }
+        // The first language/code page in the translation table.
+        let mut ptr: *mut core::ffi::c_void = std::ptr::null_mut();
+        let mut len = 0u32;
+        let key: Vec<u16> = "\\VarFileInfo\\Translation".encode_utf16().chain(Some(0)).collect();
+        if VerQueryValueW(data.as_ptr().cast(), key.as_ptr(), &mut ptr, &mut len) == 0 || len < 4 {
+            return None;
+        }
+        let lang = *(ptr as *const u16);
+        let page = *(ptr as *const u16).add(1);
+        let key: Vec<u16> = format!("\\StringFileInfo\\{lang:04x}{page:04x}\\ProductVersion").encode_utf16().chain(Some(0)).collect();
+        if VerQueryValueW(data.as_ptr().cast(), key.as_ptr(), &mut ptr, &mut len) == 0 || len == 0 {
+            return None;
+        }
+        let text = std::slice::from_raw_parts(ptr as *const u16, len as usize);
+        let text = String::from_utf16_lossy(text).trim_end_matches('\0').trim().to_string();
+        (!text.is_empty()).then_some(text)
+    }
 }
 
 #[cfg(not(windows))]
@@ -306,7 +342,15 @@ fn setup_launch(state: State<'_, Setup>) -> Result<(), String> {
         .clone()
         .or_else(|| installed().map(|i| PathBuf::from(i.dir)))
         .ok_or("Orbit Launcher isn't installed.")?;
-    Command::new(dir.join(MAIN_EXE)).current_dir(&dir).spawn().map(|_| ()).map_err(|e| format!("Couldn't open Orbit Launcher: {e}"))
+    // WebView2 settings meant for Setup's own window (a profile folder, debugging) mustn't follow the
+    // launcher, which keeps its own.
+    Command::new(dir.join(MAIN_EXE))
+        .current_dir(&dir)
+        .env_remove("WEBVIEW2_USER_DATA_FOLDER")
+        .env_remove("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Couldn't open Orbit Launcher: {e}"))
 }
 
 #[tauri::command]
