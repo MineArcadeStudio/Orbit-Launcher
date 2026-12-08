@@ -91,6 +91,14 @@ pub async fn party_api(state: State<'_, AppState>, path: String, body: Option<Va
     call_with(&state, path, body.map(|b| b.to_string())).await
 }
 
+/// The server a running game is on, for Ask to join: sent only to the friend the player let in.
+#[tauri::command]
+pub async fn game_server_address(state: State<'_, AppState>) -> Result<Option<String>> {
+    let running = state.running_games().await;
+    let servers = state.game_servers.lock().map(|s| s.clone()).unwrap_or_default();
+    Ok(running.iter().rev().find_map(|id| servers.get(id).cloned()))
+}
+
 /// Whether a game with Orbit Client is running, so the call dock can offer to move the call there.
 #[tauri::command]
 pub async fn party_game_running(state: State<'_, AppState>) -> Result<bool> {

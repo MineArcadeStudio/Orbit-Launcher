@@ -93,6 +93,8 @@ export const party = {
   leave: () => invoke('party_leave'),
   launcherAudio: () => invoke('party_launcher_audio'),
   gameRunning: () => invoke('party_game_running'),
+  /** The server a running game is on (Ask to join), or null. */
+  gameServer: () => invoke('game_server_address'),
   move: (to) => invoke('party_move', { to }),
   voiceStart: ({ host, port, slot, key }) => invoke('party_voice_start', { host, port, slot, key }),
   voiceStop: () => invoke('party_voice_stop'),

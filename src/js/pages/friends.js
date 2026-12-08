@@ -1,10 +1,12 @@
 // Friends: the same friends, requests and chats as in Orbit Client. Left: friends (online first),
 // groups, requests or blocked players, and a box to add someone by Minecraft name. Right: the chat with
-// the selected friend, with Join (launches Orbit Client into their server), Remove and Block; or the
+// the selected friend, with Join (launches Orbit Client into their server when it's a well-known public one) or
+// Ask to join (any other server: they let you in from their chat), Remove and Block; or the
 // selected group's chat, with Call (everyone rings), Add, Rename and Leave. Both chats can send GIFs.
 import * as api from '../api.js';
 import { playOrbitClient } from '../actions.js';
-import { friendAction, friendName, friendStatus, joinable, refreshFriends, setFast, setOpenChat } from '../friends.js';
+import { askable, friendAction, friendName, friendStatus, joinable, onServer, refreshFriends, setFast, setOpenChat } from '../friends.js';
+import { ADDRESS, ASK, DECLINE, describeJoin, joinState } from '../join-requests.js';
 import { callFriend, callGroup, inCall, partySupported, ringing } from '../party.js';
 import { groupAction, groupUnread, isMine, refreshGroups, sendToGroup, setOpenGroup } from '../groups.js';
 import { closeGifPicker, gifText, messageBody, openGifPicker, showGifs } from '../gifs.js';
@@ -100,7 +102,7 @@ export function render(root, _params, query) {
                   <span class="friend-head">${playerHead({ uuid: f.uuid, username: friendName(f) }, 32)}<i class="friend-dot ${f.online ? 'on' : ''}"></i></span>
                   <span class="grow" style="min-width:0">
                     <b class="truncate">${friendName(f)}</b>
-                    <small class="truncate ${f.online ? (joinable(f) ? 'is-join' : 'is-online') : ''}">${friendStatus(f)}</small>
+                    <small class="truncate ${f.online ? (onServer(f) ? 'is-join' : 'is-online') : ''}">${friendStatus(f)}</small>
                   </span>
                   ${unread ? html`<span class="badge badge-critical">${unread}</span>` : ''}
                 </button>`;
@@ -238,6 +240,7 @@ export function render(root, _params, query) {
     }
     const messages = store.state.chats.get(friend.uuid) ?? [];
     const me = (activeAccount()?.uuid ?? '').replace(/-/g, '');
+    const join = joinState(messages, (m) => m.from.replace(/-/g, '') === me);
     const draft = chatEl.querySelector('[data-text]')?.value ?? '';
     const list = chatEl.querySelector('[data-messages]');
     const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 40;
@@ -249,14 +252,17 @@ export function render(root, _params, query) {
           <span class="friend-head">${playerHead({ uuid: friend.uuid, username: friendName(friend) }, 36)}<i class="friend-dot ${friend.online ? 'on' : ''}"></i></span>
           <div class="grow" style="min-width:0">
             <h2 class="truncate">${friendName(friend)}</h2>
-            <small class="truncate ${friend.online ? (joinable(friend) ? 'is-join' : 'is-online') : 'muted'}">${friendStatus(friend)}</small>
+            <small class="truncate ${friend.online ? (onServer(friend) ? 'is-join' : 'is-online') : 'muted'}">${friendStatus(friend)}</small>
           </div>
           ${partySupported() && (inCall(friend.uuid)
             ? html`<button class="btn btn-sm btn-outline" disabled>${icon('phone', 'icon-sm')} In call</button>`
             : ringing(friend.uuid)
               ? html`<button class="btn btn-sm btn-outline" disabled>${icon('phone', 'icon-sm')} Ringing</button>`
               : html`<button class="btn btn-sm btn-primary" data-call title="Party Chat (beta): talk on any server">${icon('phone', 'icon-sm')} ${store.state.party?.party ? 'Invite to call' : 'Call'}</button>`)}
-          ${joinable(friend) && html`<button class="btn btn-sm btn-primary" data-join title="Launch Orbit Client into ${friend.server}">${icon('play', 'icon-sm')} Join</button>`}
+          ${joinable(friend) && html`<button class="btn btn-sm btn-primary" data-join title="Launch Orbit Client into ${friendStatus(friend).replace('Playing on ', '')}">${icon('play', 'icon-sm')} Join</button>`}
+          ${askable(friend) && (join === 'waiting'
+            ? html`<button class="btn btn-sm btn-outline" disabled title="Waiting for ${friendName(friend)} to answer">${icon('play', 'icon-sm')} Asked</button>`
+            : html`<button class="btn btn-sm btn-primary" data-ask-join title="Ask ${friendName(friend)} to let you join their server">${icon('play', 'icon-sm')} Ask to join</button>`)}
           <button class="btn btn-sm btn-outline" data-remove>Remove</button>
           <button class="btn btn-sm btn-danger" data-block>Block</button>
         </div>
@@ -264,10 +270,24 @@ export function render(root, _params, query) {
           ${messages.length
             ? messages.map((m) => {
                 const mine = m.from.replace(/-/g, '') === me;
-                return html`<div class="bubble ${mine ? 'mine' : ''}">${messageBody(m.text)}<small>${time(m.time)}</small></div>`;
+                // Ask to join's messages read as what they mean (the address in a yes is never shown).
+                const joinText = describeJoin(m.text, mine);
+                const body = joinText ? html`<span class="bubble-join">${icon('play', 'icon-sm')} ${joinText}</span>` : messageBody(m.text);
+                return html`<div class="bubble ${mine ? 'mine' : ''}">${body}<small>${time(m.time)}</small></div>`;
               })
             : html`<div class="small muted friends-hello">Say hi to ${friendName(friend)}!</div>`}
         </div>
+        ${join === 'asked' && html`
+          <div class="join-answer">
+            <span class="grow truncate"><b>${friendName(friend)}</b> wants to join you</span>
+            <button class="btn btn-sm btn-outline" data-join-decline>Not now</button>
+            <button class="btn btn-sm btn-primary" data-join-accept title="Sends ${friendName(friend)} the server you're on">Let in</button>
+          </div>`}
+        ${join?.invite && html`
+          <div class="join-answer">
+            <span class="grow truncate"><b>${friendName(friend)}</b> said yes: join their server</span>
+            <button class="btn btn-sm btn-primary" data-join-invite>${icon('play', 'icon-sm')} Join</button>
+          </div>`}
         <form class="friends-send" data-send>
           <input class="input" data-text maxlength="256" aria-label="Message ${friendName(friend)}" placeholder="Message ${friendName(friend)}" autocomplete="off">
           ${partySupported() && html`<button class="btn btn-outline friends-gif" type="button" data-gif-open title="Send a GIF" aria-label="Send a GIF">GIF</button>`}
@@ -356,7 +376,16 @@ export function render(root, _params, query) {
     if (group && t.closest('[data-group-more]')) return groupMenu(group, t.closest('[data-group-more]'));
     const friend = store.state.social.friends.find((f) => f.uuid === selected);
     if (t.closest('[data-call]') && friend) return callFriend(friend);
-    if (t.closest('[data-join]') && friend) return playOrbitClient({ type: 'multiplayer', address: friend.server });
+    if (t.closest('[data-join]') && friend && joinable(friend)) return playOrbitClient({ type: 'multiplayer', address: friend.server });
+    if (t.closest('[data-ask-join]') && friend) return friendAction(() => api.social.message(friend.uuid, ASK), `Asked ${friendName(friend)} to join`);
+    if (t.closest('[data-join-decline]') && friend) return friendAction(() => api.social.message(friend.uuid, DECLINE), `Told ${friendName(friend)} not right now`);
+    if (t.closest('[data-join-accept]') && friend) return letIn(friend);
+    if (t.closest('[data-join-invite]') && friend) {
+      const me = (activeAccount()?.uuid ?? '').replace(/-/g, '');
+      const join = joinState(store.state.chats.get(friend.uuid) ?? [], (m) => m.from.replace(/-/g, '') === me);
+      if (join?.invite) return playOrbitClient({ type: 'multiplayer', address: join.invite });
+      return toast('That invite ran out: ask again', { kind: 'warn' });
+    }
     if (t.closest('[data-remove]') && friend) {
       const ok = await confirmDialog({ title: `Remove ${friendName(friend)}?`, message: 'You can add each other again later.', confirmLabel: 'Remove', danger: true });
       if (ok) friendAction(() => api.social.remove(friend.uuid), `Removed ${friendName(friend)}`);
@@ -396,6 +425,19 @@ export function render(root, _params, query) {
       if (!sent && !input.value) input.value = text;
     }
   });
+
+  /** Ask to join, yes: sends the friend the server your game is on (only them, and only now). */
+  const letIn = async (friend) => {
+    let address = null;
+    try {
+      address = await api.party.gameServer();
+    } catch {
+      address = null;
+    }
+    if (!address) return toast('Join a server first, then let them in', { kind: 'warn' });
+    if (!ADDRESS.test(address)) return toast("This server's address can't be shared", { kind: 'warn' });
+    return friendAction(() => api.social.message(friend.uuid, `[join-invite:${address}]`), `Sent ${friendName(friend)} your server`);
+  };
 
   /** Sends to the open chat: the friend's or the group's. */
   const sendText = (text) => {

@@ -6,13 +6,23 @@ what they will notice, then what was fixed. A release without a section here doe
 
 ## v0.6.11-beta.6
 
-**Beta: your Discord status shows where you really are.**
+**Beta: Ask to join, and your server stays private.**
+
+- **Friends only see well-known public servers.** On Hypixel, CubeCraft, Wynncraft and other big public
+  servers your friends still see "Playing on hypixel.net" and can Join. Any other server (your own SMP, an
+  IP address, a LAN game) now shows as "Playing on a server", and its address is never shown.
+- **Ask to join.** For a friend on a server that isn't shown, the Join button is now Ask to join. They get
+  a notification and choose Let in or Not now in your chat. If they let you in, a Join button appears for
+  15 minutes; the address goes only to you and isn't shown. Let in works when your game is on a server.
+  Works the same in Orbit Client (1.1.12-beta.5).
+- Fixed: Discord Rich Presence could show you on a server you had left long ago (the server the instance
+  joins on start). It now follows the game: the server you're on, a singleplayer world, Realms, or the
+  menus, and changes when you move. Leaving a server shows straight away with Orbit Client in the instance.
+- Discord also only names well-known public servers now; any other server shows as "On a server".
 
 - Fixed: Discord Rich Presence could show you on a server you had left long ago (the server the instance
   joins on start). It now follows the game: the server you're on, a singleplayer world, Realms, or the
   menus, and changes when you move. Leaving a server shows straight away with Orbit Client in the instance.
-- Bare IP addresses and LAN servers are no longer shown on your Discord profile; it says "On a server".
-
 ## v0.6.11-beta.5
 
 **Beta: choose your microphone and speakers for Party Chat.**

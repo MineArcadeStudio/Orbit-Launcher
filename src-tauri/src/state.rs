@@ -34,6 +34,9 @@ pub struct AppState {
     /// Every running game process, by session id. One instance can run several
     /// times at once (multi-launching), so a session, not an instance, is a game.
     pub sessions: tokio::sync::Mutex<std::collections::HashMap<u64, GameSession>>,
+    /// The server each running game is on (by instance id), as its log says: what the launcher sends a
+    /// friend who asked to join. Only ever sent to a friend the player said yes to.
+    pub game_servers: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// The id the next launch gets.
     pub next_session: std::sync::atomic::AtomicU64,
     /// Discord Rich Presence (a no-op without an application ID).
@@ -79,6 +82,7 @@ impl AppState {
             accounts: RwLock::new(accounts),
             token_refresh: tokio::sync::Mutex::new(()),
             sessions: tokio::sync::Mutex::new(std::collections::HashMap::new()),
+            game_servers: std::sync::Mutex::new(std::collections::HashMap::new()),
             next_session: std::sync::atomic::AtomicU64::new(1),
             presence,
             social: Default::default(),
@@ -187,7 +191,16 @@ impl AppState {
                 {
                     use tauri::Manager;
                     // Discord follows the game: where the log says the player went.
-                    app.state::<AppState>().presence.game_log(&output.instance_id, &output.line);
+                    let state = app.state::<AppState>();
+                    state.presence.game_log(&output.instance_id, &output.line);
+                    if let Some(address) = crate::core::discord::raw_address_from_log(&output.line) {
+                        if let Ok(mut servers) = state.game_servers.lock() {
+                            match address {
+                                Some(address) => servers.insert(output.instance_id.clone(), address),
+                                None => servers.remove(&output.instance_id),
+                            };
+                        }
+                    }
                 }
                 let _ = app.emit("game://output", output);
             }
@@ -201,6 +214,9 @@ impl AppState {
                         sessions.remove(&exit.session);
                         if !sessions.values().any(|game| game.instance_id == exit.instance_id) {
                             state.presence.game_stopped(&exit.instance_id);
+                            if let Ok(mut servers) = state.game_servers.lock() {
+                                servers.remove(&exit.instance_id);
+                            }
                         }
                     }
                     // Game settings sync: what the player changed in this game becomes the shared settings.

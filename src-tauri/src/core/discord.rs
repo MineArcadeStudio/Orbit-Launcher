@@ -114,8 +114,41 @@ pub fn place_from_log(line: &str) -> Option<(Place, bool)> {
     None
 }
 
-/// The address as shown on a public Discord profile: a domain without its port. A bare IP (often a
-/// friend's home or a private host) or a LAN name is left out.
+/// Well-known public servers: the only ones named on Discord and to friends. Any other server shows as
+/// "a server". The same list is in src/js/public-servers.js and Orbit Client's PublicServers: change all three.
+pub const PUBLIC_SERVERS: [&str; 26] = [
+    "hypixel.net", "minemen.club", "cubecraft.net", "wynncraft.com", "2b2t.org", "mineplex.com", "manacube.com",
+    "pika-network.net", "jartexnetwork.com", "blocksmc.com", "minehut.com", "minehut.gg", "mccentral.org",
+    "purpleprison.org", "lemoncloud.net", "herobrine.org", "oplegends.com", "extremecraft.net", "earthmc.net",
+    "mineclub.com", "hoplite.gg", "universocraft.com", "gommehd.net", "invadedlands.net", "munchymc.com",
+    "minearcade.org",
+];
+
+/// The address the game connected to, as the log has it ("host:port"), for Ask to join. Some(None)
+/// when the player went somewhere that isn't a server (menus, singleplayer, Realms).
+pub fn raw_address_from_log(line: &str) -> Option<Option<String>> {
+    const ORBIT: &str = "[Orbit presence] ";
+    if let Some(at) = line.find(ORBIT) {
+        let what = line[at + ORBIT.len()..].trim();
+        return Some(what.strip_prefix("server ").map(|a| a.trim().to_string()));
+    }
+    const CONNECTING: &str = "]: Connecting to ";
+    if let Some(at) = line.find(CONNECTING) {
+        let rest = line[at + CONNECTING.len()..].trim();
+        return Some(Some(match rest.rsplit_once(", ") {
+            Some((host, "25565")) => host.to_string(),
+            Some((host, port)) => format!("{host}:{port}"),
+            None => rest.to_string(),
+        }));
+    }
+    match place_from_log(line) {
+        Some((Place::Singleplayer | Place::Menus, _)) => Some(None),
+        _ => None,
+    }
+}
+
+/// The address as shown on a public Discord profile: a well-known public server's domain without its
+/// port. Any other (a friend's own server, a bare IP, a LAN name) is left out.
 fn shown_address(address: &str) -> Option<String> {
     let address = address.trim().trim_end_matches('.');
     if address.starts_with('[') {
@@ -129,7 +162,8 @@ fn shown_address(address: &str) -> Option<String> {
     let is_ip = host.parse::<std::net::IpAddr>().is_ok();
     let is_local = !host.contains('.') || host.ends_with(".local") || host.ends_with(".lan") || host.ends_with(".home");
     let plain = !host.is_empty() && host.len() <= 80 && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
-    (plain && !is_ip && !is_local).then_some(host)
+    let known = PUBLIC_SERVERS.iter().any(|k| host == *k || host.ends_with(&format!(".{k}")));
+    (plain && !is_ip && !is_local && known).then_some(host)
 }
 
 enum Message {
@@ -335,15 +369,17 @@ mod tests {
     #[test]
     fn the_log_says_where_the_player_is() {
         let at = place_from_log;
-        assert_eq!(at("[21:04:08] [Render thread/INFO]: Connecting to MineKeep.net, 25565"), Some((Place::Server(Some("minekeep.net".into())), false)));
+        assert_eq!(at("[21:04:08] [Render thread/INFO]: Connecting to MC.Hypixel.net, 25565"), Some((Place::Server(Some("mc.hypixel.net".into())), false)));
+        assert_eq!(at("[21:04:08] [Render thread/INFO]: Connecting to minekeep.net, 25565"), Some((Place::Server(None), false)));
         assert_eq!(at("[16:16:01] [Server thread/INFO]: Starting integrated minecraft server version 26.2"), Some((Place::Singleplayer, false)));
         assert_eq!(at("[17:23:06] [Server thread/INFO]: Stopping server"), Some((Place::Menus, false)));
         assert_eq!(at("[Server thread/INFO] [MinecraftServer]: Stopping server"), Some((Place::Menus, false)));
-        assert_eq!(at("[Render thread/INFO] [class_412]: Connecting to minekeep.net, 25565"), Some((Place::Server(Some("minekeep.net".into())), false)));
+        assert_eq!(at("[Render thread/INFO] [class_412]: Connecting to play.cubecraft.net, 25565"), Some((Place::Server(Some("play.cubecraft.net".into())), false)));
         assert_eq!(at("[Server thread/INFO] [IntegratedServer]: Starting integrated minecraft server version 26.2"), Some((Place::Singleplayer, false)));
         assert_eq!(at("[Render thread/INFO] [Orbit Client]: [Orbit presence] singleplayer"), Some((Place::Singleplayer, true)));
         assert_eq!(at("[18:00:00] [Render thread/INFO]: [Orbit presence] menus"), Some((Place::Menus, true)));
-        assert_eq!(at("[18:00:00] [Render thread/INFO]: [Orbit presence] server play.example.org:25570"), Some((Place::Server(Some("play.example.org".into())), true)));
+        assert_eq!(at("[18:00:00] [Render thread/INFO]: [Orbit presence] server play.example.org:25570"), Some((Place::Server(None), true)));
+        assert_eq!(at("[18:00:00] [Render thread/INFO]: [Orbit presence] server play.minearcade.org"), Some((Place::Server(Some("play.minearcade.org".into())), true)));
         assert_eq!(at("[18:00:00] [Render thread/INFO]: [Orbit presence] realms"), Some((Place::Realms, true)));
         assert_eq!(at("[21:04:11] [Render thread/INFO]: Loaded 4 advancements"), None);
     }
@@ -356,6 +392,17 @@ mod tests {
         assert_eq!(shown_address("localhost"), None);
         assert_eq!(shown_address("myserver.local"), None);
         assert_eq!(shown_address("Hypixel.NET"), Some("hypixel.net".into()));
+        assert_eq!(shown_address("my-friends-smp.net"), None);
+        assert_eq!(shown_address("evilhypixel.net"), None);
+    }
+
+    #[test]
+    fn ask_to_join_gets_the_real_address() {
+        assert_eq!(raw_address_from_log("[Render thread/INFO] [class_412]: Connecting to n-cal-2.folium.host, 25198"), Some(Some("n-cal-2.folium.host:25198".into())));
+        assert_eq!(raw_address_from_log("[Render thread/INFO] [class_412]: Connecting to minekeep.net, 25565"), Some(Some("minekeep.net".into())));
+        assert_eq!(raw_address_from_log("[Render thread/INFO] [Orbit Client]: [Orbit presence] server smp.example.net:25570"), Some(Some("smp.example.net:25570".into())));
+        assert_eq!(raw_address_from_log("[Render thread/INFO] [Orbit Client]: [Orbit presence] menus"), Some(None));
+        assert_eq!(raw_address_from_log("[Render thread/INFO]: Loaded 4 advancements"), None);
         assert_eq!(lines(None).0, "In the launcher");
     }
 }

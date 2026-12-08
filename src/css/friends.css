@@ -135,6 +135,20 @@ button.friend-row:hover { background: rgba(255, 255, 255, 0.05); }
 
 .bubble.mine small { align-self: flex-end; }
 
+/* Ask to join: a friend's question (Let in / Not now) or their yes (Join), over the message box. */
+.join-answer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  background: rgba(110, 140, 255, 0.10);
+}
+
+.bubble-join { display: inline-flex; align-items: center; gap: 6px; font-style: italic; }
+.bubble-join .icon { color: var(--primary); }
+
 .friends-send {
   display: flex;
   gap: 8px;

@@ -6,6 +6,8 @@ import * as api from './api.js';
 import { store, activeAccount } from './store.js';
 import { errorText } from './tauri.js';
 import { toast } from './ui.js';
+import { shownServer } from './public-servers.js';
+import { describeJoin, isAsk } from './join-requests.js';
 
 const SLOW_MS = 15000;
 const FAST_MS = 3000;
@@ -21,17 +23,24 @@ let account = null;
 /** The chat on screen: its messages aren't unread and don't pop up. */
 let openChat = null;
 
-/** "Online", "Playing on X", "In singleplayer", "In Orbit Launcher" or "Offline". */
+/** "Online", "Playing on X" (a well-known public server), "Playing on a server", "In singleplayer", "In Orbit Launcher" or "Offline". */
 export function friendStatus(friend) {
   if (!friend.online) return 'Offline';
   if (friend.server === '') return 'Online';
   if (friend.server === 'singleplayer') return 'In singleplayer';
   if (friend.server === 'launcher') return 'In Orbit Launcher';
-  return `Playing on ${friend.server}`;
+  const shown = shownServer(friend.server);
+  return shown ? `Playing on ${shown}` : 'Playing on a server';
 }
 
-/** A server address friends can join. */
-export const joinable = (friend) => friend.online && !['', 'singleplayer', 'launcher'].includes(friend.server);
+/** Whether a friend is on a server (any: shown or not). */
+export const onServer = (friend) => friend.online && !['', 'singleplayer', 'launcher'].includes(friend.server);
+
+/** On a well-known public server: Join goes straight there. */
+export const joinable = (friend) => onServer(friend) && shownServer(friend.server) !== null;
+
+/** On a server that isn't shown: you ask to join, and they send you the address if they say yes. */
+export const askable = (friend) => onServer(friend) && !joinable(friend);
 
 export const friendName = (person) => person.name || person.uuid.slice(0, 8);
 
@@ -145,10 +154,19 @@ function apply(me, result) {
     chats.set(other, chat);
     if (!mine && notify && !quiet && other !== openChat) {
       unread.set(other, (unread.get(other) ?? 0) + 1);
-      toast(names.get(other) ?? 'A friend', {
-        description: message.text.replace(/\[gif:[A-Za-z0-9]{1,40}\]/g, 'GIF').trim(),
-        actions: [{ label: 'Reply', onClick: () => (location.hash = `#/friends?chat=${other}`) }],
-      });
+      const name = names.get(other) ?? 'A friend';
+      const open = () => (location.hash = `#/friends?chat=${other}`);
+      if (isAsk(message.text)) {
+        toast(`${name} wants to join you`, {
+          description: 'Open your chat with them to let them in.',
+          actions: [{ label: 'Open chat', onClick: open }],
+        });
+      } else {
+        toast(name, {
+          description: describeJoin(message.text, false) ?? message.text.replace(/\[gif:[A-Za-z0-9]{1,40}\]/g, 'GIF').trim(),
+          actions: [{ label: 'Reply', onClick: open }],
+        });
+      }
     }
   }
   // Chats with people who aren't friends anymore are dropped.
