@@ -271,6 +271,8 @@
 .sync-pool.is-set { border-color: var(--primary-line); background: var(--primary-soft); }
 .sync-pool.is-set strong { color: var(--primary); }
 .sync-from { max-width: 230px; }
+/* Voice chat: device names are long ("Microphone Array (Intel® Smart Sound Technology ...)"). */
+.voice-device { width: 340px; max-width: 46%; }
 @media (max-width: 900px) { .sync-pools { grid-template-columns: 1fr; } }
 
 /* ---------- About ---------- */

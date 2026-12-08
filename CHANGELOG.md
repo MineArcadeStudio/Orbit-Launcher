@@ -4,6 +4,17 @@ What changed in each Orbit Launcher release. The release build copies the sectio
 version onto the GitHub release page (and the Discord announcement), so write it for players:
 what they will notice, then what was fixed. A release without a section here does not build.
 
+## v0.6.11-beta.5
+
+**Beta: choose your microphone and speakers for Party Chat.**
+
+- **Voice chat settings.** Settings has a new Voice chat page: pick the microphone and speakers Party Chat
+  uses instead of Windows' default. A change works straight away, also during a call, and the ringtone
+  plays on the speakers you pick.
+- **Noise suppression** can be turned on or off there (on by default). It takes background noise like
+  fans and typing out of your microphone.
+- In Minecraft, Orbit Client has the same settings in the Party Chat mod, with its own noise suppression.
+
 ## v0.6.11-beta.4
 
 **Beta: Discord recognises Minecraft started from Orbit.**

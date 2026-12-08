@@ -182,16 +182,111 @@ const audio = {
 
 export const voiceState = () => audio;
 
+// ---------------------------------------------------------------- microphone, speakers, noise suppression
+
+const VOICE_KEY = 'orbit.voice';
+const VOICE_DEFAULTS = { input: 'default', output: 'default', noise: true };
+
+/** Which microphone and speakers Party Chat uses, and noise suppression. Kept on this PC (device ids are). */
+export function voicePrefs() {
+  try {
+    return { ...VOICE_DEFAULTS, ...JSON.parse(localStorage.getItem(VOICE_KEY) ?? '{}') };
+  } catch {
+    return { ...VOICE_DEFAULTS };
+  }
+}
+
+/** Saves a change and applies it at once, also in a call that's going on. */
+export async function setVoicePrefs(patch) {
+  const before = voicePrefs();
+  const next = { ...before, ...patch };
+  localStorage.setItem(VOICE_KEY, JSON.stringify(next));
+  if (next.output !== before.output) await applyOutput();
+  if (audio.ctx && (next.input !== before.input || next.noise !== before.noise)) await switchMic();
+}
+
+/** The microphones and speakers Windows has. Names need microphone access once, so it's asked for when they're missing. */
+export async function voiceDevices() {
+  if (!navigator.mediaDevices?.enumerateDevices) return { inputs: [], outputs: [] };
+  let list = await navigator.mediaDevices.enumerateDevices();
+  if (list.some((d) => d.kind === 'audioinput' && !d.label)) {
+    try {
+      const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
+      probe.getTracks().forEach((track) => track.stop());
+      list = await navigator.mediaDevices.enumerateDevices();
+    } catch {
+      // No access: the list shows without names.
+    }
+  }
+  // "default" and "communications" are Windows' own picks; Default stands for them.
+  const real = (d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications';
+  const named = (d, i, kind) => ({ id: d.deviceId, label: d.label || `${kind} ${i + 1}` });
+  const defaultName = (kind) => list.find((d) => d.kind === kind && d.deviceId === 'default')?.label.replace(/^Default - /, '') ?? '';
+  return {
+    inputs: list.filter((d) => d.kind === 'audioinput' && real(d)).map((d, i) => named(d, i, 'Microphone')),
+    outputs: list.filter((d) => d.kind === 'audiooutput' && real(d)).map((d, i) => named(d, i, 'Speakers')),
+    defaultInput: defaultName('audioinput'),
+    defaultOutput: defaultName('audiooutput'),
+  };
+}
+
+/** The chosen microphone, or Windows' default one if it isn't plugged in. */
+async function openMicStream() {
+  const prefs = voicePrefs();
+  const audioConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: prefs.noise, autoGainControl: true };
+  if (prefs.input !== 'default') {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: { ...audioConstraints, deviceId: { exact: prefs.input } } });
+    } catch {
+      // Unplugged or blocked: the default microphone below.
+    }
+  }
+  return navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+}
+
+/** Plays calls (and the ringtone) on the chosen speakers. */
+async function applyOutput() {
+  const id = voicePrefs().output === 'default' ? '' : voicePrefs().output;
+  try {
+    if (audio.ctx?.setSinkId) await audio.ctx.setSinkId(id);
+  } catch {
+    // Unplugged: stays on the default speakers.
+  }
+  try {
+    if (ringer?.setSinkId) await ringer.setSinkId(id);
+  } catch {
+    // Same.
+  }
+}
+
+/** Another microphone (or noise suppression changed) during a call: swap the stream under the encoder. */
+async function switchMic() {
+  let stream;
+  try {
+    stream = await openMicStream();
+  } catch {
+    return;
+  }
+  if (!audio.ctx || !audio.processor) {
+    stream.getTracks().forEach((track) => track.stop());
+    return;
+  }
+  audio.source?.disconnect();
+  audio.stream?.getTracks().forEach((track) => track.stop());
+  audio.stream = stream;
+  audio.source = audio.ctx.createMediaStreamSource(stream);
+  audio.source.connect(audio.processor);
+}
+
 async function startAudio() {
   if (!('AudioEncoder' in window)) throw new Error("This version of Windows' web view can't do Party Chat audio");
   audio.ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
   audio.output = audio.ctx.createGain();
   audio.output.gain.value = audio.deafened ? 0 : 1;
   audio.output.connect(audio.ctx.destination);
+  await applyOutput();
   try {
-    audio.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    audio.stream = await openMicStream();
   } catch {
     store.set('party', { ...store.state.party, problem: 'No microphone (or it was blocked). You can still listen.' });
     return;
@@ -343,6 +438,7 @@ function ringtone(on) {
     ringer = new Audio('assets/sounds/ringtone.ogg');
     ringer.loop = true;
     ringer.volume = 0.7;
+    applyOutput();
   }
   if (ringer.paused) ringer.play().catch(chime);
 }

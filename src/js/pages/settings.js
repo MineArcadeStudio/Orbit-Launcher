@@ -8,6 +8,7 @@ import { store } from '../store.js';
 import { confirmDialog, formatBytes, html, icon, openModal, relativeTime, setHtml, spinner, toast, toastError } from '../ui.js';
 import { checkForUpdates, installUpdate, relaunchApp } from '../updater.js';
 import { getLogs } from '../report.js';
+import { setVoicePrefs, voiceDevices, voicePrefs } from '../party.js';
 import { animateSurface, applyMotion, motionPreference } from '../motion.js';
 
 const JAVA_MAJORS = [8, 16, 17, 21, 25];
@@ -22,6 +23,7 @@ const PANELS = [
   { id: 'memory', label: 'Memory & JVM', icon: 'monitor', help: 'Default resources' },
   { id: 'storage', label: 'Storage', icon: 'folder', help: 'Files and cache' },
   { id: 'updates', label: 'Updates', icon: 'refresh', help: 'Version status' },
+  { id: 'voice', label: 'Voice chat', icon: 'mic', help: 'Microphone and speakers' },
   { id: 'beta', label: 'Beta & help', icon: 'sparkles', help: 'Betas and bug reports' },
   { id: 'about', label: 'About', icon: 'info', help: 'App information' },
 ];
@@ -38,6 +40,9 @@ let syncBusy = false;
 let logsFrom = null;
 let logsBusy = false;
 let betaBusy = false;
+/** Voice chat: the microphones and speakers, loaded when the panel opens. */
+let voiceList = null;
+let voiceLoading = false;
 
 /** Open Settings as an overlay over whatever screen is showing. */
 export function openSettings(initialPanel = 'general') {
@@ -405,6 +410,40 @@ function mount(root, initialPanel, close) {
       );
     },
 
+    voice: () => {
+      if (!voiceList && !voiceLoading) refreshVoice();
+      const prefs = voicePrefs();
+      const list = voiceList ?? { inputs: [], outputs: [] };
+      const picker = (attr, label, chosen, devices, windowsDefault) => html`
+        <select class="input voice-device" ${attr} aria-label="${label}" ${voiceList ? '' : 'disabled'}>
+          <option value="default" ${chosen === 'default' ? 'selected' : ''}>${windowsDefault ? `Windows default (${windowsDefault})` : 'Windows default'}</option>
+          ${devices.map((d) => html`<option value="${d.id}" ${d.id === chosen ? 'selected' : ''}>${d.label}</option>`)}
+          ${chosen !== 'default' && voiceList && !devices.some((d) => d.id === chosen) ? html`<option value="${chosen}" selected>Not plugged in (using the default)</option>` : ''}
+        </select>`;
+      return section(
+        'mic',
+        'Voice chat',
+        'Your microphone and speakers for Party Chat calls. Changes work straight away, also in a call.',
+        html`
+          <div class="settings-rows">
+            <div class="settings-row">
+              <span class="grow"><b>Microphone</b><small>What your friends hear.</small></span>
+              ${picker('data-voice-input', 'Microphone', prefs.input, list.inputs, list.defaultInput)}
+            </div>
+            <div class="settings-row">
+              <span class="grow"><b>Speakers</b><small>Where calls and the ringtone play.</small></span>
+              ${picker('data-voice-output', 'Speakers', prefs.output, list.outputs, list.defaultOutput)}
+            </div>
+            <label class="settings-row switch-row">
+              <span class="grow"><b>Noise suppression</b><small>Takes background noise like fans, typing and traffic out of your microphone before it's sent.</small></span>
+              <input type="checkbox" data-voice-noise ${prefs.noise ? 'checked' : ''}>
+              <span class="switch"></span>
+            </label>
+          </div>
+          <p class="tiny muted" style="margin-top:14px;line-height:1.6">In Minecraft, Orbit Client has its own Microphone, Speakers and Noise Suppression settings in the Party Chat mod.</p>`,
+      );
+    },
+
     about: () => {
       const info = store.state.info;
       return section(
@@ -476,6 +515,18 @@ function mount(root, initialPanel, close) {
     draw();
   }
 
+  async function refreshVoice() {
+    voiceLoading = true;
+    try {
+      voiceList = await voiceDevices();
+    } catch {
+      voiceList = { inputs: [], outputs: [] };
+    } finally {
+      voiceLoading = false;
+    }
+    draw();
+  }
+
   async function refreshSync() {
     try {
       syncStatus = await api.optionsSync.status();
@@ -543,6 +594,9 @@ function mount(root, initialPanel, close) {
     if (event.target.matches('[data-sync-from]')) syncFrom = event.target.value;
     if (event.target.matches('[data-logs-from]')) logsFrom = event.target.value;
     if (event.target.matches('[data-beta-toggle]')) return void setBeta(event.target);
+    if (event.target.matches('[data-voice-input]')) return void setVoicePrefs({ input: event.target.value });
+    if (event.target.matches('[data-voice-output]')) return void setVoicePrefs({ output: event.target.value });
+    if (event.target.matches('[data-voice-noise]')) return void setVoicePrefs({ noise: event.target.checked });
     if (event.target.matches('[data-sync-toggle]')) {
       // Saved at once, like the theme: the panel's other buttons act at once too.
       draft.syncGameOptions = event.target.checked;
@@ -561,6 +615,7 @@ function mount(root, initialPanel, close) {
       panel = nav.dataset.panel;
       if (panel === 'java') refreshJava();
       if (panel === 'sync') refreshSync();
+      if (panel === 'voice') voiceList = null;
       draw();
       root.querySelector(`[data-panel="${CSS.escape(panel)}"]`)?.focus({ preventScroll: true });
       return void animateSurface(root.querySelector('.settings-pane'), { from: .85, offset: 4 });
