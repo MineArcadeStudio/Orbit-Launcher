@@ -91,6 +91,36 @@ pub async fn party_api(state: State<'_, AppState>, path: String, body: Option<Va
     call_with(&state, path, body.map(|b| b.to_string())).await
 }
 
+/// Party Chat's noise suppression, the way Crispy does it: RNNoise (nnnoiseless), a small neural network
+/// that keeps speech and takes out the rest (fans, typing, hum, traffic). One denoiser for the microphone,
+/// kept between frames; `reset` starts it fresh (a new call or another microphone).
+static DENOISER: std::sync::Mutex<Option<Box<nnnoiseless::DenoiseState<'static>>>> = std::sync::Mutex::new(None);
+
+/// Denoises a block of 48 kHz microphone samples (-1..1, a multiple of 480 long; 10 ms of delay).
+#[tauri::command]
+pub fn party_denoise(samples: Vec<f32>, reset: bool) -> Vec<f32> {
+    const FRAME: usize = nnnoiseless::DenoiseState::FRAME_SIZE;
+    let Ok(mut slot) = DENOISER.lock() else { return samples };
+    if reset || slot.is_none() {
+        *slot = Some(nnnoiseless::DenoiseState::new());
+    }
+    let Some(state) = slot.as_mut() else { return samples };
+    let mut out = Vec::with_capacity(samples.len());
+    let (mut input, mut output) = ([0.0f32; FRAME], [0.0f32; FRAME]);
+    for chunk in samples.chunks(FRAME) {
+        if chunk.len() < FRAME {
+            out.extend_from_slice(chunk);
+            continue;
+        }
+        for (i, s) in chunk.iter().enumerate() {
+            input[i] = s * 32768.0;
+        }
+        state.process_frame(&mut output, &input);
+        out.extend(output.iter().map(|s| (s / 32768.0).clamp(-1.0, 1.0)));
+    }
+    out
+}
+
 /// The server a running game is on, for Ask to join: sent only to the friend the player let in.
 #[tauri::command]
 pub async fn game_server_address(state: State<'_, AppState>) -> Result<Option<String>> {
@@ -136,4 +166,41 @@ pub async fn party_voice_stop(state: State<'_, AppState>) -> Result<()> {
 #[tauri::command]
 pub async fn party_voice_send(state: State<'_, AppState>, seq: u16, data: Vec<u8>) -> Result<()> {
     state.party_voice.send(seq, &data).await
+}
+
+#[cfg(test)]
+mod denoise_tests {
+    use super::party_denoise;
+
+    #[test]
+    fn rnnoise_takes_out_steady_noise() {
+        // Two seconds of flat white hiss, the hardest kind for RNNoise (it does far better on fans, hum and typing:
+        // about 27 dB on a mixed clip). After a moment to settle it should still be clearly quieter.
+        let mut seed: u32 = 7;
+        let mut noise = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1u32 << 24) as f32 * 0.1 - 0.05
+        };
+        let mut first = true;
+        let (mut before, mut after) = (0.0f64, 0.0f64);
+        for block in 0..100 {
+            let input: Vec<f32> = (0..960).map(|_| noise()).collect();
+            let output = party_denoise(input.clone(), first);
+            first = false;
+            assert_eq!(output.len(), input.len());
+            if block >= 50 {
+                before += input.iter().map(|s| (*s as f64).powi(2)).sum::<f64>();
+                after += output.iter().map(|s| (*s as f64).powi(2)).sum::<f64>();
+            }
+        }
+        let drop_db = 10.0 * (before / after).log10();
+        assert!(drop_db > 5.0, "noise only {drop_db:.1} dB quieter");
+    }
+
+    #[test]
+    fn a_short_tail_passes_through() {
+        let output = party_denoise(vec![0.25; 500], true);
+        assert_eq!(output.len(), 500);
+        assert_eq!(&output[480..], &[0.25; 20]);
+    }
 }

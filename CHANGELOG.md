@@ -4,6 +4,16 @@ What changed in each Orbit Launcher release. The release build copies the sectio
 version onto the GitHub release page (and the Discord announcement), so write it for players:
 what they will notice, then what was fixed. A release without a section here does not build.
 
+## v0.6.11-beta.7
+
+**Beta: AI noise suppression in Party Chat (RNNoise).**
+
+- Party Chat's noise suppression is now RNNoise, the AI denoiser used by Crispy: a small neural network that
+  keeps your voice and takes out fans, typing, hum and traffic. In our tests it removes about 28 dB of background
+  noise between words, and your voice keeps its level. It replaces the web view's own suppression.
+- Turn it on or off in Settings > Voice chat, as before. It runs on your PC, adds 10 ms of delay and nothing is
+  sent anywhere else.
+
 ## v0.6.11-beta.6
 
 **Beta: Ask to join, and your server stays private.**

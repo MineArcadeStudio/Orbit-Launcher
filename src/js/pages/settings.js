@@ -435,7 +435,7 @@ function mount(root, initialPanel, close) {
               ${picker('data-voice-output', 'Speakers', prefs.output, list.outputs, list.defaultOutput)}
             </div>
             <label class="settings-row switch-row">
-              <span class="grow"><b>Noise suppression</b><small>Takes background noise like fans, typing and traffic out of your microphone before it's sent.</small></span>
+              <span class="grow"><b>Noise suppression</b><small>RNNoise, the AI denoiser Crispy uses, takes fans, typing, hum and traffic out of your microphone before it's sent.</small></span>
               <input type="checkbox" data-voice-noise ${prefs.noise ? 'checked' : ''}>
               <span class="switch"></span>
             </label>

@@ -171,6 +171,10 @@ const audio = {
   seq: 0,
   pending: null,
   pendingAt: 0,
+  /** Noise suppression (RNNoise, in the launcher's Rust side): frames wait their turn so they stay in order. */
+  denoiseQueue: Promise.resolve(),
+  denoiseBehind: 0,
+  denoiseReset: true,
   timestamp: 0,
   voiceUntil: 0,
   lastSent: 0,
@@ -233,7 +237,8 @@ export async function voiceDevices() {
 /** The chosen microphone, or Windows' default one if it isn't plugged in. */
 async function openMicStream() {
   const prefs = voicePrefs();
-  const audioConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: prefs.noise, autoGainControl: true };
+  // The web view's own noise suppression stays off: RNNoise (see `frame`) does it, and better.
+  const audioConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: true };
   if (prefs.input !== 'default') {
     try {
       return await navigator.mediaDevices.getUserMedia({ audio: { ...audioConstraints, deviceId: { exact: prefs.input } } });
@@ -274,6 +279,7 @@ async function switchMic() {
   audio.source?.disconnect();
   audio.stream?.getTracks().forEach((track) => track.stop());
   audio.stream = stream;
+  audio.denoiseReset = true;
   audio.source = audio.ctx.createMediaStreamSource(stream);
   audio.source.connect(audio.processor);
 }
@@ -281,6 +287,7 @@ async function switchMic() {
 async function startAudio() {
   if (!('AudioEncoder' in window)) throw new Error("This version of Windows' web view can't do Party Chat audio");
   audio.ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+  audio.denoiseReset = true;
   audio.output = audio.ctx.createGain();
   audio.output.gain.value = audio.deafened ? 0 : 1;
   audio.output.connect(audio.ctx.destination);
@@ -328,7 +335,25 @@ async function startAudio() {
   silent.connect(audio.ctx.destination);
 }
 
+/**
+ * A 20 ms microphone frame. With noise suppression on it goes through RNNoise first, the denoiser Crispy uses
+ * (a small neural network that keeps voices and takes out fans, typing, hum and traffic), so the level meter and
+ * voice activation only hear what's sent. If the denoiser falls behind or fails, the frame goes as it is.
+ */
 function frame(samples) {
+  if (!voicePrefs().noise || audio.denoiseBehind > 4) return sendFrame(samples);
+  const raw = Array.from(samples);
+  const reset = audio.denoiseReset;
+  audio.denoiseReset = false;
+  audio.denoiseBehind++;
+  audio.denoiseQueue = audio.denoiseQueue
+    .then(() => api.party.denoise(raw, reset))
+    .then((clean) => sendFrame(Float32Array.from(clean)), () => sendFrame(Float32Array.from(raw)))
+    .finally(() => audio.denoiseBehind--);
+}
+
+function sendFrame(samples) {
+  if (!audio.ctx) return;
   let sum = 0;
   for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
   const rms = Math.sqrt(sum / samples.length);

@@ -141,6 +141,7 @@ pub fn run() {
             commands::party::party_launcher_audio,
             commands::party::party_game_running,
             commands::party::game_server_address,
+            commands::party::party_denoise,
             commands::party::party_move,
             commands::party::party_api,
             commands::party::party_voice_start,

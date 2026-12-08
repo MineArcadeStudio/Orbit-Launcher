@@ -99,6 +99,8 @@ export const party = {
   voiceStart: ({ host, port, slot, key }) => invoke('party_voice_start', { host, port, slot, key }),
   voiceStop: () => invoke('party_voice_stop'),
   voiceSend: (seq, data) => invoke('party_voice_send', { seq, data }),
+  /** RNNoise noise suppression on a block of 48 kHz mic samples (a multiple of 480). */
+  denoise: (samples, reset) => invoke('party_denoise', { samples, reset }),
 };
 
 export const instances = {
