@@ -184,6 +184,11 @@ impl AppState {
         let app = app.clone();
         Arc::new(move |event| match event {
             GameEvent::Output(output) => {
+                {
+                    use tauri::Manager;
+                    // Discord follows the game: where the log says the player went.
+                    app.state::<AppState>().presence.game_log(&output.instance_id, &output.line);
+                }
                 let _ = app.emit("game://output", output);
             }
             GameEvent::Exit(exit) => {

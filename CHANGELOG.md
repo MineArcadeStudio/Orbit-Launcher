@@ -4,6 +4,15 @@ What changed in each Orbit Launcher release. The release build copies the sectio
 version onto the GitHub release page (and the Discord announcement), so write it for players:
 what they will notice, then what was fixed. A release without a section here does not build.
 
+## v0.6.11-beta.6
+
+**Beta: your Discord status shows where you really are.**
+
+- Fixed: Discord Rich Presence could show you on a server you had left long ago (the server the instance
+  joins on start). It now follows the game: the server you're on, a singleplayer world, Realms, or the
+  menus, and changes when you move. Leaving a server shows straight away with Orbit Client in the instance.
+- Bare IP addresses and LAN servers are no longer shown on your Discord profile; it says "On a server".
+
 ## v0.6.11-beta.5
 
 **Beta: choose your microphone and speakers for Party Chat.**

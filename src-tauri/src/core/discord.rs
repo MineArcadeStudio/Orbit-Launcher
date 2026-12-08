@@ -11,7 +11,7 @@ use std::time::Duration;
 use discord_rich_presence::activity::{Activity, Assets, Button, Timestamps};
 use discord_rich_presence::{DiscordIpc, DiscordIpcClient};
 
-use super::instance::{Instance, LoaderKind, QuickPlay};
+use super::instance::{Instance, LoaderKind};
 
 /// How often a missing Discord connection is retried.
 const RETRY_EVERY: Duration = Duration::from_secs(15);
@@ -42,33 +42,101 @@ pub struct Game {
     pub name: String,
     pub game_version: String,
     pub loader: LoaderKind,
-    /// Server joined through Quick Play, if any.
-    pub server: Option<String>,
+    /// Where in the game the player is, read from the game's log as it runs.
+    pub place: Place,
+    /// Orbit Client says where the player is: then vanilla's log lines are ignored, since a failed
+    /// "Connecting to" leaves the player in the menus without vanilla saying so.
+    pub orbit_says: bool,
     /// Unix seconds, for Discord's "elapsed" timer.
     pub started: i64,
 }
 
 impl Game {
     pub fn from_instance(instance: &Instance) -> Self {
-        let server = match &instance.settings.quick_play {
-            QuickPlay::Multiplayer { address } if !address.trim().is_empty() => Some(address.trim().to_string()),
-            _ => None,
-        };
         Self {
             instance_id: instance.id.clone(),
             name: instance.name.clone(),
             game_version: instance.game_version.clone(),
             loader: instance.loader,
-            server,
+            // Not the instance's Quick Play server: the game may never join it, and leaves it again.
+            place: Place::Unknown,
+            orbit_says: false,
             started: chrono::Utc::now().timestamp(),
         }
     }
+}
+
+/// Where a running game is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    /// Starting up, or no line about it yet.
+    Unknown,
+    Menus,
+    Singleplayer,
+    Realms,
+    /// A server, by the address the player used (no port); None when it isn't shown, like a bare IP.
+    Server(Option<String>),
+}
+
+/// What a game log line says about where the player went, and whether Orbit Client said it.
+/// Orbit Client logs "[Orbit presence] menus|singleplayer|realms|server <address>" on every change;
+/// vanilla logs "Connecting to <host>, <port>" when joining a server, and the integrated server's
+/// start and stop for singleplayer, but nothing when leaving a server.
+pub fn place_from_log(line: &str) -> Option<(Place, bool)> {
+    const ORBIT: &str = "[Orbit presence] ";
+    if let Some(at) = line.find(ORBIT) {
+        let what = line[at + ORBIT.len()..].trim();
+        let place = match what {
+            "menus" => Place::Menus,
+            "singleplayer" => Place::Singleplayer,
+            "realms" => Place::Realms,
+            "server" => Place::Server(None),
+            other => match other.strip_prefix("server ") {
+                Some(address) => Place::Server(shown_address(address)),
+                None => return None,
+            },
+        };
+        return Some((place, true));
+    }
+    const CONNECTING: &str = "]: Connecting to ";
+    if let Some(at) = line.find(CONNECTING) {
+        let rest = &line[at + CONNECTING.len()..];
+        let host = rest.rsplit_once(", ").map_or(rest, |(host, _)| host);
+        return Some((Place::Server(shown_address(host)), false));
+    }
+    if line.contains("]: Starting integrated minecraft server") {
+        return Some((Place::Singleplayer, false));
+    }
+    // "[Server thread/INFO]: Stopping server" in latest.log, "[Server thread/INFO] [MinecraftServer]: ..." here.
+    if line.contains("[Server thread/") && line.trim_end().ends_with("]: Stopping server") {
+        return Some((Place::Menus, false));
+    }
+    None
+}
+
+/// The address as shown on a public Discord profile: a domain without its port. A bare IP (often a
+/// friend's home or a private host) or a LAN name is left out.
+fn shown_address(address: &str) -> Option<String> {
+    let address = address.trim().trim_end_matches('.');
+    if address.starts_with('[') {
+        return None; // [IPv6]:port
+    }
+    let host = match address.rsplit_once(':') {
+        Some((host, port)) if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) => host,
+        _ => address,
+    };
+    let host = host.to_ascii_lowercase();
+    let is_ip = host.parse::<std::net::IpAddr>().is_ok();
+    let is_local = !host.contains('.') || host.ends_with(".local") || host.ends_with(".lan") || host.ends_with(".home");
+    let plain = !host.is_empty() && host.len() <= 80 && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    (plain && !is_ip && !is_local).then_some(host)
 }
 
 enum Message {
     Enabled(bool),
     Started(Game),
     Stopped(String),
+    Moved(String, Place, bool),
 }
 
 /// Cheap handle to the presence thread; every method is fire-and-forget.
@@ -107,6 +175,16 @@ impl Presence {
         self.send(Message::Started(game));
     }
 
+    /// A game's log line: when it says the player went somewhere else, the presence follows.
+    pub fn game_log(&self, instance_id: &str, line: &str) {
+        if self.tx.is_none() {
+            return;
+        }
+        if let Some((place, from_orbit)) = place_from_log(line) {
+            self.send(Message::Moved(instance_id.to_string(), place, from_orbit));
+        }
+    }
+
     pub fn game_stopped(&self, instance_id: &str) {
         self.send(Message::Stopped(instance_id.to_string()));
     }
@@ -133,9 +211,13 @@ fn lines(game: Option<&Game>) -> (String, String) {
     match game {
         Some(game) => (
             format!("Playing {}", game.name),
-            match &game.server {
-                Some(server) => format!("On {server}"),
-                None => format!("Minecraft {} · {}", game.game_version, loader_label(game.loader)),
+            match &game.place {
+                Place::Server(Some(server)) => format!("On {server}"),
+                Place::Server(None) => "On a server".into(),
+                Place::Realms => "On Realms".into(),
+                Place::Singleplayer => "In a singleplayer world".into(),
+                Place::Menus => "In the menus".into(),
+                Place::Unknown => format!("Minecraft {} · {}", game.game_version, loader_label(game.loader)),
             },
         ),
         None => ("In the launcher".into(), "Picking what to play".into()),
@@ -197,6 +279,18 @@ fn run(app_id: &str, mut enabled: bool, rx: mpsc::Receiver<Message>) {
                 games.push(game);
             }
             Ok(Message::Stopped(id)) => games.retain(|g| g.instance_id != id),
+            Ok(Message::Moved(id, place, from_orbit)) => {
+                let Some(game) = games.iter_mut().find(|g| g.instance_id == id) else { continue };
+                if from_orbit {
+                    game.orbit_says = true;
+                } else if game.orbit_says {
+                    continue;
+                }
+                if game.place == place {
+                    continue; // nothing new to tell Discord
+                }
+                game.place = place;
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -212,13 +306,14 @@ fn run(app_id: &str, mut enabled: bool, rx: mpsc::Receiver<Message>) {
 mod tests {
     use super::*;
 
-    fn game(server: Option<&str>) -> Game {
+    fn game(place: Place) -> Game {
         Game {
             instance_id: "atm".into(),
             name: "All the Mods 10".into(),
             game_version: "1.21.1".into(),
             loader: LoaderKind::NeoForge,
-            server: server.map(Into::into),
+            place,
+            orbit_says: false,
             started: 0,
         }
     }
@@ -226,13 +321,41 @@ mod tests {
     #[test]
     fn presence_lines_describe_what_is_played() {
         assert_eq!(
-            lines(Some(&game(None))),
+            lines(Some(&game(Place::Unknown))),
             ("Playing All the Mods 10".into(), "Minecraft 1.21.1 · NeoForge".into())
         );
         assert_eq!(
-            lines(Some(&game(Some("play.minearcade.org")))).1,
+            lines(Some(&game(Place::Server(Some("play.minearcade.org".into()))))).1,
             "On play.minearcade.org"
         );
+        assert_eq!(lines(Some(&game(Place::Menus))).1, "In the menus");
+        assert_eq!(lines(Some(&game(Place::Server(None)))).1, "On a server");
+    }
+
+    #[test]
+    fn the_log_says_where_the_player_is() {
+        let at = place_from_log;
+        assert_eq!(at("[21:04:08] [Render thread/INFO]: Connecting to MineKeep.net, 25565"), Some((Place::Server(Some("minekeep.net".into())), false)));
+        assert_eq!(at("[16:16:01] [Server thread/INFO]: Starting integrated minecraft server version 26.2"), Some((Place::Singleplayer, false)));
+        assert_eq!(at("[17:23:06] [Server thread/INFO]: Stopping server"), Some((Place::Menus, false)));
+        assert_eq!(at("[Server thread/INFO] [MinecraftServer]: Stopping server"), Some((Place::Menus, false)));
+        assert_eq!(at("[Render thread/INFO] [class_412]: Connecting to minekeep.net, 25565"), Some((Place::Server(Some("minekeep.net".into())), false)));
+        assert_eq!(at("[Server thread/INFO] [IntegratedServer]: Starting integrated minecraft server version 26.2"), Some((Place::Singleplayer, false)));
+        assert_eq!(at("[Render thread/INFO] [Orbit Client]: [Orbit presence] singleplayer"), Some((Place::Singleplayer, true)));
+        assert_eq!(at("[18:00:00] [Render thread/INFO]: [Orbit presence] menus"), Some((Place::Menus, true)));
+        assert_eq!(at("[18:00:00] [Render thread/INFO]: [Orbit presence] server play.example.org:25570"), Some((Place::Server(Some("play.example.org".into())), true)));
+        assert_eq!(at("[18:00:00] [Render thread/INFO]: [Orbit presence] realms"), Some((Place::Realms, true)));
+        assert_eq!(at("[21:04:11] [Render thread/INFO]: Loaded 4 advancements"), None);
+    }
+
+    #[test]
+    fn private_addresses_stay_off_discord() {
+        assert_eq!(shown_address("203.0.113.7:25565"), None);
+        assert_eq!(shown_address("192.168.1.20"), None);
+        assert_eq!(shown_address("[2001:db8::1]:25565"), None);
+        assert_eq!(shown_address("localhost"), None);
+        assert_eq!(shown_address("myserver.local"), None);
+        assert_eq!(shown_address("Hypixel.NET"), Some("hypixel.net".into()));
         assert_eq!(lines(None).0, "In the launcher");
     }
 }
