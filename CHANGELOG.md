@@ -4,6 +4,36 @@ What changed in each Orbit Launcher release. The release build copies the sectio
 version onto the GitHub release page (and the Discord announcement), so write it for players:
 what they will notice, then what was fixed. A release without a section here does not build.
 
+## v0.6.11
+
+**Party Chat: voice calls with your Orbit friends on any server, plus groups, GIFs, Ask to join and a new installer.**
+
+Everything from the 0.6.11 betas, now for everyone. Party Chat is still marked Beta and works on Windows for now.
+
+- **Party Chat.** Call a friend from the Friends page and talk while you play, even on different servers or
+  while one of you is still in the launcher. Up to 8 people per call. Incoming calls ring (in the game too, if
+  it's open) with Answer and Decline, and the call card shows who's talking, with mute and deafen. Voice is
+  encrypted, and players you've blocked can't call you or join your call.
+- **Calls follow you into the game.** Starting Minecraft keeps the call going in the launcher; once Orbit
+  Client is up, move it there (Y in game, Move call here in Friends, or Move to Minecraft on the call card).
+  Close the game and the call comes back to the launcher.
+- **Groups** (Friends > Groups): up to 8 friends who text together and can all be called at once.
+- **GIFs in chats**, family-friendly (G-rated) only. They play in Orbit Client's chat too.
+- **Voice chat settings** (Settings > Voice chat): pick your microphone and speakers, and turn on noise
+  suppression. It uses RNNoise, an AI denoiser that keeps your voice and takes out fans, typing, hum and
+  traffic (about 28 dB of background noise between words in our tests). It runs on your PC.
+- **Your server stays private.** Friends and Discord only name well-known public servers like Hypixel; any
+  other server shows as "Playing on a server" and its address is never shown.
+- **Ask to join.** For a friend on a server that isn't shown, Join becomes Ask to join. They choose Let in or
+  Not now, and if they let you in you get a Join button for 15 minutes, without ever seeing the address.
+- **New installer and updater (Windows).** `Orbit-Launcher-Setup.exe` installs Orbit with an animated
+  landscape and progress ring, and from the next update on, updates install the same way and reopen the
+  launcher by themselves.
+- **Discord.** Discord now recognises Minecraft started from Orbit, so it shows as Playing Minecraft and
+  Discord's clipping can record it. Rich Presence follows where you really are (a server, singleplayer, Realms
+  or the menus) instead of sometimes showing a server you left long ago.
+- In Minecraft, all of this needs Orbit Client 1.1.12, which the launcher installs by itself.
+
 ## v0.6.11-beta.7
 
 **Beta: AI noise suppression in Party Chat (RNNoise).**
@@ -30,9 +60,6 @@ what they will notice, then what was fixed. A release without a section here doe
   menus, and changes when you move. Leaving a server shows straight away with Orbit Client in the instance.
 - Discord also only names well-known public servers now; any other server shows as "On a server".
 
-- Fixed: Discord Rich Presence could show you on a server you had left long ago (the server the instance
-  joins on start). It now follows the game: the server you're on, a singleplayer world, Realms, or the
-  menus, and changes when you move. Leaving a server shows straight away with Orbit Client in the instance.
 ## v0.6.11-beta.5
 
 **Beta: choose your microphone and speakers for Party Chat.**
